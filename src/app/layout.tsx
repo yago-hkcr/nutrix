@@ -5,9 +5,11 @@ import { PwaRegister } from '@/components/pwa-register'
 
 export const metadata: Metadata = {
   title: 'NUTRIX — Your body. Your performance.',
-  description: 'Plataforma inteligente de nutrição esportiva: cálculos científicos, banco mundial de alimentos, scanner por IA e planejamento alimentar personalizado.',
-  manifest: '/manifest.webmanifest',
+  description:
+    'Plataforma inteligente de nutrição esportiva: cálculos científicos validados, banco mundial de alimentos (TACO, TBCA, USDA e Open Food Facts), scanner de refeições por IA e planejamento alimentar personalizado.',
   applicationName: 'NUTRIX',
+  keywords: ['nutrição esportiva', 'dieta', 'hipertrofia', 'emagrecimento', 'macros', 'scanner de refeições', 'TACO', 'TBCA', 'USDA'],
+  manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
@@ -21,10 +23,18 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: '/icons/icon-192.png', sizes: '192x192' }],
   },
+  openGraph: {
+    title: 'NUTRIX — Your body. Your performance.',
+    description:
+      'Nutrição esportiva de precisão com equações validadas, banco mundial de alimentos e reconhecimento inteligente de refeições.',
+    siteName: 'NUTRIX',
+    locale: 'pt_BR',
+    type: 'website',
+  },
 }
 
 export const viewport: Viewport = {
-  themeColor: '#080808',
+  themeColor: '#060809',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,

@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Check, Info, Lock, ShieldAlert, Sparkles } from 'lucide-react'
 import { Button, Input, Select, Card, Badge, WarningBanner, Skeleton, useToast } from '@/components/ui'
+import { NutrixLogo } from '@/components/brand'
 import { apiFetch } from '@/lib/client/api'
 import { calculateNutrition } from '@/lib/nutrition/engine'
 import { ACTIVITY_LABELS } from '@/lib/nutrition/engine'
@@ -204,7 +205,7 @@ export default function OnboardingPage() {
 
   if (loadingInit) {
     return (
-      <div className="min-h-screen bg-[#080808] p-8 flex justify-center">
+      <div className="min-h-screen bg-[#060809] p-8 flex justify-center">
         <div className="w-full max-w-4xl space-y-4"><Skeleton className="h-16" /><Skeleton className="h-96" /></div>
       </div>
     )
@@ -213,38 +214,53 @@ export default function OnboardingPage() {
   const isImperial = form.unitSystem === 'imperial'
 
   return (
-    <div className="min-h-screen bg-[#080808] pb-16">
+    <div className="min-h-screen pb-16">
       {/* Header */}
-      <header className="border-b border-nx-border bg-[#0a0a0b] sticky top-0 z-30 backdrop-blur">
-        <div className="max-w-5xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#d4ff3f] flex items-center justify-center font-display font-bold text-[#080808]">N</div>
-            <span className="font-display font-bold text-white tracking-tight">NUTRIX</span>
-            <span className="hidden sm:inline text-xs text-nx-dim ml-2">· Configuração do atleta</span>
+      <header className="border-b border-white/[0.06] nx-glass sticky top-0 z-30">
+        <div className="max-w-5xl mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <NutrixLogo size={34} subtitle={null} />
+            <span className="hidden sm:inline-flex items-center gap-2 text-xs text-nx-muted pl-3 border-l border-white/[0.08]">
+              Configuração do atleta
+            </span>
           </div>
-          <div className="text-xs text-nx-muted font-mono-num">Etapa {step} de 6</div>
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="hidden sm:block w-28 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+              <div className="h-full rounded-full bg-[linear-gradient(90deg,#e6ff7a,#c9ef35)] transition-all duration-500" style={{ width: `${(step / 6) * 100}%` }} />
+            </div>
+            <div className="text-xs text-nx-muted font-mono-num whitespace-nowrap">Etapa {step} de 6</div>
+          </div>
         </div>
-        <div className="max-w-5xl mx-auto px-4 sm:px-8 pb-4 pt-3">
-          <div className="grid grid-cols-6 gap-2">
-            {STEPS.map((s) => (
-              <button
-                key={s.n}
-                onClick={() => s.n < step && setStep(s.n)}
-                className={`text-left group ${s.n < step ? 'cursor-pointer' : 'cursor-default'}`}
-              >
-                <div className={`h-1 rounded-full transition-all duration-300 ${s.n <= step ? 'bg-[#d4ff3f]' : 'bg-white/[0.08]'}`} />
-                <div className={`mt-2 text-[10px] sm:text-xs truncate ${s.n === step ? 'text-white font-semibold' : 'text-nx-dim'}`}>
-                  <span className="hidden md:inline">{s.n}. {s.label}</span>
-                  <span className="md:hidden">{s.n}</span>
-                </div>
-              </button>
-            ))}
+        <div className="max-w-5xl mx-auto px-4 sm:px-8 pb-4 pt-1">
+          <div className="grid grid-cols-6 gap-1.5 sm:gap-2">
+            {STEPS.map((s) => {
+              const done = s.n < step
+              const current = s.n === step
+              return (
+                <button
+                  key={s.n}
+                  onClick={() => s.n < step && setStep(s.n)}
+                  className={`text-left group min-w-0 ${done ? 'cursor-pointer' : 'cursor-default'}`}
+                  aria-current={current ? 'step' : undefined}
+                >
+                  <div className={`h-1 rounded-full transition-all duration-300 ${done ? 'bg-[#d6ff3f]/70' : current ? 'bg-[#d6ff3f] shadow-[0_0_10px_rgba(214,255,63,0.6)]' : 'bg-white/[0.08]'}`} />
+                  <div className={`mt-2 flex items-center gap-1.5 text-[10px] sm:text-xs truncate ${current ? 'text-white font-semibold' : done ? 'text-nx-muted' : 'text-nx-dim'}`}>
+                    <span className={`hidden sm:inline-flex w-4 h-4 rounded-full items-center justify-center text-[9px] font-bold shrink-0 ${done ? 'bg-[#d6ff3f]/15 text-[#d6ff3f]' : current ? 'bg-[#d6ff3f] text-[#0a0c06]' : 'bg-white/[0.06] text-nx-dim'}`}>
+                      {done ? <Check className="w-2.5 h-2.5" /> : s.n}
+                    </span>
+                    <span className="hidden md:inline truncate">{s.label}</span>
+                    <span className="md:hidden">{s.n}</span>
+                  </div>
+                </button>
+              )
+            })}
           </div>
         </div>
       </header>
 
       <div className="max-w-5xl mx-auto px-4 sm:px-8 mt-8">
-        <Card className="p-5 sm:p-8 bg-[#0c0c0e]">
+        <Card className="p-5 sm:p-8 overflow-hidden">
+          <div className="pointer-events-none absolute -top-24 -right-16 w-64 h-64 rounded-full bg-[#d6ff3f]/[0.06] blur-3xl" />
           {/* ETAPA 1 */}
           {step === 1 && (
             <div className="space-y-6 animate-slide-up">

@@ -181,7 +181,22 @@ npm run verify:e2e
 # (Edge/Chrome headless via playwright-core em 390x844, 360x740 e 320x568; falha se
 # qualquer elemento estourar a largura da tela ou se a barra inferior cobrir conteúdo)
 npm run verify:mobile
+
+# 5. Smoke test de interface no navegador — 15 verificações
+# (landing → modal de cadastro → bloqueio sem LGPD → onboarding → dashboard → logout → login pelo modal → modal mobile)
+npm run verify:ui
+
+# 6. Auditoria visual (capturas de tela de todas as páginas em desktop e mobile, com dados reais)
+npm run audit:visual
 ```
+
+### Identidade visual (Design System v2)
+
+- **Marca:** símbolo monograma "N" em gradiente lima (`src/components/brand.tsx` → `NutrixMark` / `NutrixLogo`), ícones PWA regenerados a partir de `public/icons/icon.svg` (`npm run icons`).
+- **Landing profissional:** navbar fixa em vidro, hero com prévia real do produto, faixa de fontes, bento de 7 recursos, como funciona em 3 passos, bloco de ciência, segurança/LGPD, FAQ expansível, CTA final, rodapé e **modal de autenticação** (cadastro/login) com foco em acessibilidade.
+- **Tokens:** fundo `#060809` com halos radiais discretos, superfícies em camadas, bordas de 7% de branco, acento `#D6FF3F`, raio de cartão 18 px, sombras internas de 1 px, grade técnica no hero, grão sutil e respeito a `prefers-reduced-motion`.
+- **Componentes:** `Button` (primário em gradiente com brilho), `Card` interativo, `Badge`, `Input`, `Modal` (folha no mobile, escala no desktop), `StatCard`, `EmptyState`, `Toast` com barra de acento e `RingProgress` (anel SVG do resumo diário).
+- **App shell:** sidebar com indicador ativo luminoso e cartão de perfil, topbar em vidro com breadcrumb, barra inferior mobile com botão central de scanner em destaque.
 
 Cobertura dos testes unitários: Mifflin-St Jeor, Cunningham, TDEE sem dupla contagem, 8 objetivos, pisos calóricos, proteção de menores/gestantes/TA, RED-S (baixa disponibilidade energética), hidratação contextual, distribuição por refeição, conversões de unidades, substituições com alérgenos, gerador vegano/semanal, cálculo de receitas, parser JSON do Scanner, matching com banco real, critério anti-falso-positivo no enriquecimento externo (Open Food Facts), itens TACO de pratos brasileiros (ovo frito, bife grelhado, chips, palito, azeitonas, rúcula, mozarela, couve refogada, milho verde), tolerância a erros e sinônimos (`aipim` → `mandioca`), separação cru/cozido, magic bytes de imagem e hash scrypt.
 
@@ -234,7 +249,7 @@ src/
       perfil/                # Configurações, metodologia e direitos LGPD
       admin/                 # Painel protegido: métricas, APIs, CSV, usuários, IA e duplicados
     api/                     # 39 rotas REST server-side
-  components/                # Design system dark premium, gráficos, modais, pickers
+  components/                # Design system dark premium (ui.tsx, brand.tsx, charts.tsx, shell.tsx, food-picker.tsx)
   lib/
     db/                      # node:sqlite, DDL de 26 tabelas, seed TACO/USDA e repositório
     auth/                    # scrypt e gerenciamento de sessões
@@ -242,7 +257,7 @@ src/
     integrations/            # Clientes USDA, Open Food Facts, IA (Gemini/Groq/Ollama), CSV
     server/                  # Guards CSRF/Auth/RBAC, serviços de diário, perfil e imagem
 public/                      # PWA manifest, service worker e ícones
-scripts/                     # e2e-verify.mjs (HTTP), mobile-audit.mjs (responsividade real)
+scripts/                     # e2e-verify.mjs (HTTP), mobile-audit.mjs (responsividade real), ui-smoke.mjs (fluxo no navegador), ui-audit.mjs (capturas desktop/mobile), generate-icons.mjs
 render.yaml                  # Blueprint Render (plano free) — Web Service Node + health check
 .node-version                # Node 22 (exigido pelo node:sqlite)
 supabase/schema.sql          # Script PostgreSQL + RLS opcional para migração futura

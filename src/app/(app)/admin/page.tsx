@@ -122,11 +122,16 @@ export default function AdminPage() {
 
   if (user.role !== 'admin') {
     return (
-      <Card className="p-8 max-w-lg mx-auto mt-10 text-center space-y-4">
-        <ShieldAlert className="w-12 h-12 text-[#f25555] mx-auto" />
-        <h1 className="font-display text-xl font-bold text-white">Acesso restrito</h1>
-        <p className="text-sm text-nx-muted">Esta área é exclusiva para administradores. Suas permissões foram verificadas tanto na interface quanto no servidor (HTTP 403 para usuários comuns).</p>
-        <Link href="/dashboard"><Button variant="primary">Voltar ao Dashboard</Button></Link>
+      <Card className="p-8 sm:p-10 max-w-lg mx-auto mt-8 sm:mt-12 text-center overflow-hidden">
+        <div className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-64 h-64 rounded-full bg-[#ff5c5c]/[0.12] blur-3xl" />
+        <div className="relative w-16 h-16 rounded-2xl bg-[#ff5c5c]/10 border border-[#ff5c5c]/25 flex items-center justify-center mx-auto mb-5">
+          <ShieldAlert className="w-8 h-8 text-[#ff5c5c]" />
+        </div>
+        <h1 className="relative font-display text-2xl font-bold text-white tracking-tight">Acesso restrito</h1>
+        <p className="relative text-sm text-nx-muted mt-2 leading-relaxed">Esta área é exclusiva para administradores. Suas permissões foram verificadas tanto na interface quanto no servidor (HTTP 403 para usuários comuns).</p>
+        <div className="relative mt-6">
+          <Link href="/dashboard"><Button variant="primary">Voltar ao Dashboard</Button></Link>
+        </div>
       </Card>
     )
   }

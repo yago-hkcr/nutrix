@@ -245,12 +245,10 @@ export function runSql(sql: string, ...p: unknown[]): { changes: number; lastIns
   return { changes: Number(res.changes), lastInsertRowid: Number(res.lastInsertRowid) }
 }
 
-export function todayStr(): string {
-  // Data local do servidor (YYYY-MM-DD)
-  const d = new Date()
-  const off = d.getTimezoneOffset()
-  return new Date(d.getTime() - off * 60000).toISOString().slice(0, 10)
-}
+// Fuso do aplicativo (padrão: Brasil) — helpers em src/lib/server/dates.ts.
+// Em servidores UTC (ex.: Render) o "hoje" continuaria sendo o dia seguinte entre 21h e 24h
+// no horário de Brasília; estes helpers eliminam essa divergência.
+export { todayStr, dateStrOffset, nowTimeStr } from '../server/dates'
 
 export function nowIso(): string {
   return new Date().toISOString()

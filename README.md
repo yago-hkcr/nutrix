@@ -206,7 +206,7 @@ O projeto inclui `render.yaml` (Blueprint) e `.node-version` (Node 22) prontos. 
 2. Na Render: **New → Blueprint** e selecione o repositório (ou acesse `https://render.com/deploy?repo=https://github.com/<usuario>/<repo>`).
 3. A Render lê o `render.yaml` e cria o Web Service `nutrix` no plano **free** com:
    - Build: `npm ci && npm run build` · Start: `npm start` · Health check: `/api/health`
-   - `NODE_VERSION=22`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `USDA_API_KEY=DEMO_KEY`, `SESSION_SECRET` gerada automaticamente.
+   - `NODE_VERSION=22`, `APP_TIMEZONE=America/Sao_Paulo`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `USDA_API_KEY=DEMO_KEY`, `SESSION_SECRET` gerada automaticamente.
 4. Quando solicitado, preencha `GEMINI_API_KEY` com sua chave gratuita do Google AI Studio (fica só no painel da Render; `sync: false` no blueprint).
 5. Após o deploy, o primeiro usuário cadastrado no site recebe o papel `admin` automaticamente.
 

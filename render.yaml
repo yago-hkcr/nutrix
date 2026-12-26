@@ -25,6 +25,9 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      # Fuso do app: garante que "hoje" no servidor (UTC na Render) coincida com o dia no Brasil
+      - key: APP_TIMEZONE
+        value: America/Sao_Paulo
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite
       - key: GEMINI_API_KEY

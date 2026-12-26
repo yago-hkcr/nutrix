@@ -159,7 +159,8 @@ export async function getOffProductByBarcode(barcode: string): Promise<{ food: F
   try {
     const res = await fetchWithRetry(url, {
       headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
-      timeoutMs: 12000,
+      // 20s: a Open Food Facts pode ficar lenta a partir de datacenters (ex.: Render/Oregon)
+      timeoutMs: 20000,
     }, 2)
 
     if (!res.ok) {
@@ -203,7 +204,7 @@ export async function searchOffFoods(query: string, options?: { pageSize?: numbe
   try {
     const res = await fetchWithRetry(url, {
       headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
-      timeoutMs: 15000,
+      timeoutMs: 20000,
     }, 2)
 
     if (!res.ok) {

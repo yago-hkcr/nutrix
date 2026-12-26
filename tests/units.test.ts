@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { todayStr, dateStrOffset } from '../src/lib/server/dates'
 import { cmToInches, feetInchesToCm, inchesToCm, kJToKcal, kgToLb, lbToKg, quantityToGrams } from '../src/lib/nutrition/units'
 
 describe('Conversões de unidades', () => {
@@ -20,5 +21,18 @@ describe('Conversões de unidades', () => {
     expect(quantityToGrams(1, 'xícara')).toBe(160)
     expect(quantityToGrams(2, 'porção', 80, 80)).toBe(160)
     expect(quantityToGrams(2, 'kg')).toBe(2000)
+  })
+})
+
+
+describe('Fuso horário do aplicativo (APP_TIMEZONE)', () => {
+  it('todayStr e dateStrOffset usam America/Sao_Paulo (não o fuso do servidor) e são consistentes', () => {
+    const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' })
+    expect(todayStr()).toBe(fmt.format(new Date()))
+    expect(dateStrOffset(0)).toBe(todayStr())
+    const yesterday = dateStrOffset(-1)
+    expect(yesterday < todayStr()).toBe(true)
+    const diffDays = (new Date(`${todayStr()}T12:00:00Z`).getTime() - new Date(`${yesterday}T12:00:00Z`).getTime()) / 86400000
+    expect(diffDays).toBe(1)
   })
 })

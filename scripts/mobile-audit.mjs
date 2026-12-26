@@ -16,6 +16,9 @@ import { chromium } from 'playwright-core'
 
 const BASE = (process.env.E2E_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '')
 const SHOTS_DIR = path.join(process.cwd(), '.tmp-work', 'mobile-audit')
+// IP sintético único por execução para isolar o rate limit de cadastro entre rodadas
+const RUN_IP = `10.${(Date.now() % 240) + 2}.${Math.floor(Date.now() / 240) % 240}.9`
+const API_HEADERS = { Origin: BASE, 'X-Forwarded-For': RUN_IP }
 
 const DEVICES = [
   { name: 'iPhone 14 (390x844)', width: 390, height: 844, primary: true },
@@ -180,7 +183,7 @@ async function main() {
         // 2) Cadastro real via API (mesmas regras de sessão/cookie do navegador) e auditoria do onboarding
         const reg = await context.request.post(`${BASE}/api/auth/register`, {
           data: { name: 'Auditoria Mobile', email, password, lgpdConsent: true },
-          headers: { Origin: BASE },
+          headers: API_HEADERS,
         })
         if (reg.status() !== 200) throw new Error(`Falha ao cadastrar usuário de auditoria: HTTP ${reg.status()} ${await reg.text()}`)
 
@@ -196,14 +199,14 @@ async function main() {
             sport: 'Musculação', weeklyWorkouts: 5, avgWorkoutDurationMin: 60, intensity: 'moderate',
             objective: 'hypertrophy', allergies: [], mealsPerDay: 4, nonExerciseActivity: 'light', lgpdConsent: true,
           },
-          headers: { Origin: BASE },
+          headers: API_HEADERS,
         })
         if (onboard.status() !== 200) throw new Error(`Falha no onboarding de auditoria: HTTP ${onboard.status()} ${await onboard.text()}`)
 
         // Gera um plano diário e um registro no diário para as telas terem conteúdo real
         await context.request.post(`${BASE}/api/planner/generate`, {
           data: { scope: 'daily', name: 'Plano Auditoria Mobile' },
-          headers: { Origin: BASE },
+          headers: API_HEADERS,
         })
         cookies = await context.cookies()
       }
@@ -235,7 +238,7 @@ async function main() {
       await ctx.addCookies(cookies)
       const del = await ctx.request.post(`${BASE}/api/lgpd/delete`, {
         data: { password, confirmText: 'EXCLUIR' },
-        headers: { Origin: BASE },
+        headers: API_HEADERS,
       })
       console.log(`\nLimpeza do usuário de auditoria (LGPD): HTTP ${del.status()}`)
       await ctx.close()

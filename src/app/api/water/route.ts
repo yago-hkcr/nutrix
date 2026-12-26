@@ -1,6 +1,6 @@
 import { guardApi } from '@/lib/server/guard'
 import { isValidDateStr, jsonError, jsonOk, readJsonBody } from '@/lib/server/http'
-import { queryAll, runSql, todayStr } from '@/lib/db/client'
+import { queryAll, runSql, todayStr, nowTimeStr } from '@/lib/db/client'
 import { getCurrentGoal } from '@/lib/server/profile-service'
 
 export const runtime = 'nodejs'
@@ -27,8 +27,7 @@ export async function POST(req: Request) {
     return jsonError('Quantidade de água inválida (informe entre 10 e 2.000 ml por registro).', 400)
   }
   const logDate = body.logDate && isValidDateStr(String(body.logDate)) ? String(body.logDate) : todayStr()
-  const now = new Date()
-  const loggedAt = body.loggedAt ? String(body.loggedAt).slice(0, 5) : `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  const loggedAt = body.loggedAt ? String(body.loggedAt).slice(0, 5) : nowTimeStr()
   const res = runSql(
     `INSERT INTO hydration_logs (owner_id, log_date, logged_at, amount_ml, source, notes) VALUES (?, ?, ?, ?, ?, ?)`,
     auth.user.id,

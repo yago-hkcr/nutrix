@@ -1,16 +1,15 @@
 import { guardApi } from '@/lib/server/guard'
 import { jsonOk } from '@/lib/server/http'
-import { queryAll, queryOne, todayStr } from '@/lib/db/client'
+import { queryAll, queryOne, todayStr, dateStrOffset } from '@/lib/db/client'
 import { getProfile, getCurrentGoal, profileToPublic } from '@/lib/server/profile-service'
 import { loadDiaryByDate } from '@/lib/server/diary-service'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
+/** Data (YYYY-MM-DD) no fuso do aplicativo, N dias atrás (não depende do fuso do servidor). */
 function daysAgoStr(n: number): string {
-  const d = new Date()
-  d.setDate(d.getDate() - n)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  return dateStrOffset(-n)
 }
 
 export async function GET(req: Request) {
@@ -90,9 +89,9 @@ export async function GET(req: Request) {
       )
     : 0
 
-  // Treinos da semana corrente (segunda a hoje)
-  const now = new Date()
-  const mondayOffset = (now.getDay() + 6) % 7
+  // Treinos da semana corrente (segunda a hoje) — dia da semana calculado na data do app
+  const todayNoon = new Date(`${today}T12:00:00Z`)
+  const mondayOffset = (todayNoon.getUTCDay() + 6) % 7
   const mondayStr = daysAgoStr(mondayOffset)
   const trainingsWeek = queryAll(
     `SELECT * FROM training_sessions WHERE owner_id = ? AND session_date >= ? ORDER BY session_date DESC`,

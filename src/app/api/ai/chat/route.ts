@@ -1,7 +1,7 @@
 import { guardApi } from '@/lib/server/guard'
 import { handleRouteError, jsonError, jsonOk, rateLimit, readJsonBody } from '@/lib/server/http'
 import { callAi, getAiStatus, toFriendlyAiError } from '@/lib/integrations/ai'
-import { queryAll, runSql, todayStr } from '@/lib/db/client'
+import { queryAll, runSql, todayStr, dateStrOffset } from '@/lib/db/client'
 import { getProfile, getCurrentGoal, profileToPublic } from '@/lib/server/profile-service'
 import { loadDiaryByDate } from '@/lib/server/diary-service'
 import { OBJECTIVES } from '@/lib/nutrition/types'
@@ -17,9 +17,7 @@ function buildRealUserContext(userId: number) {
   const diary = loadDiaryByDate(userId, today)
   const water = queryAll(`SELECT logged_at, amount_ml FROM hydration_logs WHERE owner_id = ? AND log_date = ? ORDER BY id DESC`, userId, today)
 
-  const weekAgo = new Date()
-  weekAgo.setDate(weekAgo.getDate() - 6)
-  const start7 = `${weekAgo.getFullYear()}-${String(weekAgo.getMonth() + 1).padStart(2, '0')}-${String(weekAgo.getDate()).padStart(2, '0')}`
+  const start7 = dateStrOffset(-6)
   const weekCalories = queryAll(
     `SELECT d.entry_date as date, SUM(i.calories) as calories, SUM(i.protein_g) as protein
      FROM food_diary d JOIN food_diary_items i ON i.diary_id = d.id

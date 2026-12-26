@@ -5,6 +5,10 @@
  */
 const BASE = process.env.E2E_BASE_URL || 'http://localhost:3000'
 
+// IP sintético único por execução (X-Forwarded-For): isola os buckets de rate limit entre rodadas
+// consecutivas do E2E, como se cada execução fosse um cliente diferente.
+const RUN_IP = `10.${(Date.now() % 250) + 1}.${Math.floor(Date.now() / 250) % 250}.7`
+
 /** Data local do servidor (YYYY-MM-DD) — nunca usar toISOString (UTC), que vira o dia à noite no Brasil. */
 function localDateStr(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -17,7 +21,7 @@ function makeClient() {
     get cookie() { return cookie },
     set cookie(c) { cookie = c },
     async req(method, path, body) {
-      const headers = {}
+      const headers = { 'X-Forwarded-For': RUN_IP }
       if (cookie) headers.Cookie = cookie
       if (body !== undefined) headers['Content-Type'] = 'application/json'
       const res = await fetch(`${BASE}${path}`, {
@@ -42,7 +46,7 @@ function makeClient() {
 }
 
 const results = []
-let passed = 0, failed = 0
+let passed = 0, failed = 0, skipped = 0
 function assert(cond, label, detail = '') {
   if (cond) {
     passed++
@@ -52,6 +56,11 @@ function assert(cond, label, detail = '') {
     console.log(`  FAIL  ${label} ${detail}`)
   }
   results.push({ label, ok: Boolean(cond), detail })
+}
+function skip(label, detail = '') {
+  skipped++
+  console.log(`  SKIP  ${label}${detail ? ' — ' + detail : ''}`)
+  results.push({ label, ok: true, skipped: true, detail })
 }
 
 const ts = Date.now()
@@ -76,7 +85,9 @@ async function main() {
   assert(noLgpd.status === 400, 'Cadastro sem consentimento LGPD é bloqueado')
 
   const regA = await admin.req('POST', '/api/auth/register', { name: 'Administrador QA', email: `admin.qa.${ts}@nutrix.test`, password: 'SenhaForte123', lgpdConsent: true })
-  assert(regA.status === 200 && admin.cookie !== '', `Cadastro admin realizado (role=${regA.data?.user?.role})`, JSON.stringify(regA.data).slice(0, 150))
+  assert(regA.status === 200 && admin.cookie !== '', `Cadastro do usuário A realizado (role=${regA.data?.user?.role})`, JSON.stringify(regA.data).slice(0, 150))
+  // O primeiro usuário do banco vira admin. Se o banco já tem o admin real (dono do app), A entra como user.
+  const aIsAdmin = regA.data?.user?.role === 'admin'
 
   const regB = await userB.req('POST', '/api/auth/register', { name: 'Atleta B QA', email: `userb.qa.${ts}@nutrix.test`, password: 'SenhaForte456', lgpdConsent: true })
   assert(regB.status === 200 && regB.data?.user?.role === 'user', 'Segundo usuário cadastrado com papel comum user')
@@ -242,7 +253,12 @@ async function main() {
   assert(!exportData.data.usuario?.password_hash, 'Exportação LGPD não expõe hash de senha')
 
   const adminMetrics = await admin.req('GET', '/api/admin/metrics')
-  assert(adminMetrics.status === 200 && adminMetrics.data.kpis.totalUsers >= 2, 'Admin consegue consultar métricas reais da plataforma')
+  if (aIsAdmin) {
+    assert(adminMetrics.status === 200 && adminMetrics.data.kpis.totalUsers >= 2, 'Admin consegue consultar métricas reais da plataforma')
+  } else {
+    assert(adminMetrics.status === 403, 'Usuário comum A (banco com admin real) recebe 403 nas métricas admin')
+    skip('Admin consegue consultar métricas reais da plataforma', 'banco já possui o admin real; em ambiente novo (ex.: Render) o 1º cadastro é admin e este check roda')
+  }
 
   // Cleanup: delete test users via LGPD deletion endpoint (also tests cascade!)
   const delB = await userB.req('POST', '/api/lgpd/delete', { password: 'SenhaForte456', confirmText: 'EXCLUIR' })
@@ -250,7 +266,7 @@ async function main() {
   const delA = await admin.req('POST', '/api/lgpd/delete', { password: 'SenhaForte123', confirmText: 'EXCLUIR' })
   assert(delA.status === 200 && delA.data.deleted, 'Exclusão de conta LGPD remove usuário A (limpeza do ambiente de teste)')
 
-  console.log(`\n=== RESULTADO: ${passed} passaram, ${failed} falharam ===\n`)
+  console.log(`\n=== RESULTADO: ${passed} passaram, ${failed} falharam${skipped ? `, ${skipped} pulado(s)` : ''} ===\n`)
   process.exit(failed > 0 ? 1 : 0)
 }
 

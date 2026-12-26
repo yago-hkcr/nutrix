@@ -166,7 +166,7 @@ Independente de IA — possui fórmulas documentadas, validação de entrada, te
 ## 6. Testes Automatizados
 
 ```bash
-# 1. Testes unitários (Vitest) — 58 testes
+# 1. Testes unitários (Vitest) — 59 testes
 npm test
 
 # 2. Checagem estática TypeScript
@@ -199,6 +199,8 @@ Cobertura da auditoria mobile (`scripts/mobile-audit.mjs`): landing, onboarding 
 ---
 
 ## 8. Publicação na Render (plano gratuito, sem cartão)
+
+**Instância publicada:** https://nutrix-osi7.onrender.com (Web Service , plano free, Oregon) · Repositório: https://github.com/yago-hkcr/nutrix
 
 O projeto inclui `render.yaml` (Blueprint) e `.node-version` (Node 22) prontos. O `next start` lê automaticamente a porta `PORT` injetada pela Render.
 

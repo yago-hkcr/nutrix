@@ -1,0 +1,35 @@
+# Render Blueprint — NUTRIX (plano gratuito, sem cartão de crédito)
+# Documentação: https://render.com/docs/blueprint-spec
+#
+# O que este arquivo faz:
+# - Cria um Web Service Node.js no plano free rodando `npm ci && npm run build` e `npm start`.
+# - O Next.js lê automaticamente a variável PORT injetada pela Render (next start -H 0.0.0.0).
+# - SESSION_SECRET é gerada aleatoriamente pela própria Render.
+# - GEMINI_API_KEY fica com sync: false (segredo preenchido no painel da Render, nunca no repositório).
+#
+# Observação importante sobre o plano free:
+# - O disco da instância é efêmero: o banco SQLite (data/nutrix.db) é recriado do zero a cada
+#   deploy/restart e quando o serviço hiberna por inatividade (spin-down após 15 min).
+#   Para dados persistentes, anexe um Persistent Disk (recurso pago) ou migre para um banco externo.
+services:
+  - type: web
+    name: nutrix
+    runtime: node
+    plan: free
+    region: oregon
+    branch: main
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: USDA_API_KEY
+        value: DEMO_KEY
+      - key: SESSION_SECRET
+        generateValue: true

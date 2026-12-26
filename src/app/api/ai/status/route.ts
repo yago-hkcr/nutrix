@@ -1,0 +1,12 @@
+import { guardApi } from '@/lib/server/guard'
+import { jsonOk } from '@/lib/server/http'
+import { getAiStatus } from '@/lib/integrations/ai'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+export async function GET(req: Request) {
+  const auth = guardApi(req)
+  if (auth.response) return auth.response
+  return jsonOk(getAiStatus())
+}

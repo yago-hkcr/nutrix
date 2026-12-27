@@ -149,9 +149,9 @@ export async function getOffProductByBarcode(barcode: string): Promise<{ food: F
   }
   const started = Date.now()
   const cacheKey = `off:barcode:${clean}`
-  const cachedIds = getCached<{ id: number }>(cacheKey)
+  const cachedIds = await getCached<{ id: number }>(cacheKey)
   if (cachedIds) {
-    const f = findFoodById(cachedIds.id, 0)
+    const f = await findFoodById(cachedIds.id, 0)
     if (f) return { food: f, found: true }
   }
 
@@ -164,25 +164,25 @@ export async function getOffProductByBarcode(barcode: string): Promise<{ food: F
     }, 2)
 
     if (!res.ok) {
-      logSync({ source: 'OFF', operation: 'barcode', query: clean, status: 'error', errorMessage: `HTTP ${res.status}`, durationMs: Date.now() - started })
+      await logSync({ source: 'OFF', operation: 'barcode', query: clean, status: 'error', errorMessage: `HTTP ${res.status}`, durationMs: Date.now() - started })
       throw new IntegrationError(`Open Food Facts indisponível no momento (HTTP ${res.status}).`, 502, 'OFF_UPSTREAM_ERROR')
     }
     const json = await res.json()
     if (json.status !== 1 || !json.product) {
-      logSync({ source: 'OFF', operation: 'barcode', query: clean, status: 'not_found', itemsSynced: 0, durationMs: Date.now() - started })
+      await logSync({ source: 'OFF', operation: 'barcode', query: clean, status: 'not_found', itemsSynced: 0, durationMs: Date.now() - started })
       return { food: null, found: false }
     }
     const payload = mapOffProductToPayload(json.product)
     if (!payload) {
       return { food: null, found: false }
     }
-    const { id } = upsertFoodRecord(payload)
-    setCache(cacheKey, { id }, 7 * 24 * 3600)
-    logSync({ source: 'OFF', operation: 'barcode', query: clean, status: 'ok', itemsSynced: 1, durationMs: Date.now() - started })
-    return { food: findFoodById(id, 0), found: true }
+    const { id } = await upsertFoodRecord(payload)
+    await setCache(cacheKey, { id }, 7 * 24 * 3600)
+    await logSync({ source: 'OFF', operation: 'barcode', query: clean, status: 'ok', itemsSynced: 1, durationMs: Date.now() - started })
+    return { food: await findFoodById(id, 0), found: true }
   } catch (err) {
     if (err instanceof IntegrationError) throw err
-    logSync({ source: 'OFF', operation: 'barcode', query: clean, status: 'error', errorMessage: String(err).slice(0, 200), durationMs: Date.now() - started })
+    await logSync({ source: 'OFF', operation: 'barcode', query: clean, status: 'error', errorMessage: String(err).slice(0, 200), durationMs: Date.now() - started })
     throw new IntegrationError('Não foi possível consultar a Open Food Facts. Verifique a conexão.', 502, 'OFF_NETWORK_ERROR')
   }
 }
@@ -193,9 +193,9 @@ export async function searchOffFoods(query: string, options?: { pageSize?: numbe
   const pageSize = Math.min(Math.max(options?.pageSize ?? 20, 1), 40)
   const page = Math.min(Math.max(options?.page ?? 1, 1), 20)
   const cacheKey = `off:search:v2:${normalizeText(q)}:${page}:${pageSize}`
-  const cached = getCached<{ ids: number[]; count: number }>(cacheKey)
+  const cached = await getCached<{ ids: number[]; count: number }>(cacheKey)
   if (cached) {
-    const items = cached.ids.map((id) => findFoodById(id, 0)).filter(Boolean) as FoodItem[]
+    const items = (await Promise.all(cached.ids.map((id) => findFoodById(id, 0)))).filter(Boolean) as FoodItem[]
     if (items.length) return { items, count: cached.count, fromCache: true }
   }
 
@@ -208,7 +208,7 @@ export async function searchOffFoods(query: string, options?: { pageSize?: numbe
     }, 2)
 
     if (!res.ok) {
-      logSync({ source: 'OFF', operation: 'search', query: q, status: 'error', errorMessage: `HTTP ${res.status}`, durationMs: Date.now() - started })
+      await logSync({ source: 'OFF', operation: 'search', query: q, status: 'error', errorMessage: `HTTP ${res.status}`, durationMs: Date.now() - started })
       throw new IntegrationError(`Open Food Facts retornou HTTP ${res.status}.`, 502, 'OFF_UPSTREAM_ERROR')
     }
     const json = await res.json()
@@ -218,16 +218,16 @@ export async function searchOffFoods(query: string, options?: { pageSize?: numbe
       const payload = mapOffProductToPayload(p)
       if (!payload) continue
       if (payload.calories_100g === null) continue // evita poluir busca com produtos sem calorias declaradas
-      const { id } = upsertFoodRecord(payload)
+      const { id } = await upsertFoodRecord(payload)
       ids.push(id)
     }
-    logSync({ source: 'OFF', operation: 'search', query: q, status: 'ok', itemsSynced: ids.length, durationMs: Date.now() - started })
-    setCache(cacheKey, { ids, count: json.count || ids.length }, 12 * 3600)
-    const items = ids.map((id) => findFoodById(id, 0)).filter(Boolean) as FoodItem[]
+    await logSync({ source: 'OFF', operation: 'search', query: q, status: 'ok', itemsSynced: ids.length, durationMs: Date.now() - started })
+    await setCache(cacheKey, { ids, count: json.count || ids.length }, 12 * 3600)
+    const items = (await Promise.all(ids.map((id) => findFoodById(id, 0)))).filter(Boolean) as FoodItem[]
     return { items, count: json.count || items.length, fromCache: false }
   } catch (err) {
     if (err instanceof IntegrationError) throw err
-    logSync({ source: 'OFF', operation: 'search', query: q, status: 'error', errorMessage: String(err).slice(0, 200), durationMs: Date.now() - started })
+    await logSync({ source: 'OFF', operation: 'search', query: q, status: 'error', errorMessage: String(err).slice(0, 200), durationMs: Date.now() - started })
     throw new IntegrationError('Falha de conexão ao consultar Open Food Facts.', 502, 'OFF_NETWORK_ERROR')
   }
 }

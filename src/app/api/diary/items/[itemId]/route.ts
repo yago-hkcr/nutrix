@@ -1,17 +1,17 @@
 import { guardApi } from '@/lib/server/guard'
 import { jsonError, jsonOk } from '@/lib/server/http'
-import { queryOne, runSql, withTransaction } from '@/lib/db/client'
+import { queryOne, runSql, withTransaction, params } from '@/lib/db/client'
 import { findFoodById } from '@/lib/db/food-repo'
 import { scaleNutrients } from '@/lib/nutrition/engine'
 
 export const runtime = 'nodejs'
 
 export async function PUT(req: Request, ctx: { params: Promise<{ itemId: string }> }) {
-  const auth = guardApi(req)
+  const auth = await guardApi(req)
   if (auth.response) return auth.response
   const { itemId: rawId } = await ctx.params
   const itemId = Number(rawId)
-  const item = queryOne(`SELECT * FROM food_diary_items WHERE id = ? AND owner_id = ?`, itemId, auth.user.id) as any
+  const item = await queryOne(`SELECT * FROM food_diary_items WHERE id = ? AND owner_id = ?`, itemId, auth.user.id) as any
   if (!item) return jsonError('Item não encontrado ou sem permissão.', 404)
 
   const body = await req.json().catch(() => ({}))
@@ -26,7 +26,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ itemId: string 
   let sourceLabel = item.source_label
 
   if (body.foodId && Number(body.foodId) !== item.food_id) {
-    const newFood = findFoodById(Number(body.foodId), auth.user.id)
+    const newFood = await findFoodById(Number(body.foodId), auth.user.id)
     if (!newFood) return jsonError('Novo alimento não encontrado.', 404)
     foodId = newFood.id
     foodName = newFood.name
@@ -41,7 +41,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ itemId: string 
   let fiber = item.fiber_g !== null ? Number(item.fiber_g) : null
 
   if (foodId) {
-    const f = findFoodById(foodId, auth.user.id)
+    const f = await findFoodById(foodId, auth.user.id)
     if (f) {
       const n = scaleNutrients(f, grams)
       calories = n.calories
@@ -60,30 +60,31 @@ export async function PUT(req: Request, ctx: { params: Promise<{ itemId: string 
     fiber = item.fiber_g !== null ? Math.round(Number(item.fiber_g) * factor * 10) / 10 : null
   }
 
-  withTransaction((db) => {
-    db.prepare(
+  await withTransaction(async (tx) => {
+    await tx.run(
       `UPDATE food_diary_items SET food_id = ?, food_name = ?, prep_state = ?, quantity_g = ?, calories = ?, protein_g = ?, carbs_g = ?, fat_g = ?, fiber_g = ?, source_label = ?
        WHERE id = ? AND owner_id = ?`,
-    ).run(foodId, foodName, prepState, grams, calories, protein, carbs, fat, fiber, sourceLabel, itemId, auth.user.id)
-    db.prepare(`UPDATE food_diary SET updated_at = datetime('now') WHERE id = ? AND owner_id = ?`).run(item.diary_id, auth.user.id)
+      params([foodId, foodName, prepState, grams, calories, protein, carbs, fat, fiber, sourceLabel, itemId, auth.user.id]),
+    )
+    await tx.run(`UPDATE food_diary SET updated_at = datetime('now') WHERE id = ? AND owner_id = ?`, params([item.diary_id, auth.user.id]))
   })
   void runSql
-  return jsonOk({ ok: true, item: queryOne(`SELECT * FROM food_diary_items WHERE id = ?`, itemId) })
+  return jsonOk({ ok: true, item: await queryOne(`SELECT * FROM food_diary_items WHERE id = ?`, itemId) })
 }
 
 export async function DELETE(req: Request, ctx: { params: Promise<{ itemId: string }> }) {
-  const auth = guardApi(req)
+  const auth = await guardApi(req)
   if (auth.response) return auth.response
   const { itemId: rawId } = await ctx.params
   const itemId = Number(rawId)
-  const item = queryOne(`SELECT diary_id FROM food_diary_items WHERE id = ? AND owner_id = ?`, itemId, auth.user.id) as any
+  const item = await queryOne(`SELECT diary_id FROM food_diary_items WHERE id = ? AND owner_id = ?`, itemId, auth.user.id) as any
   if (!item) return jsonError('Item não encontrado ou sem permissão.', 404)
-  const res = runSql(`DELETE FROM food_diary_items WHERE id = ? AND owner_id = ?`, itemId, auth.user.id)
+  const res = await runSql(`DELETE FROM food_diary_items WHERE id = ? AND owner_id = ?`, itemId, auth.user.id)
   if (res.changes === 0) return jsonError('Nada foi removido.', 404)
   // Remove refeição-pai se ficou vazia e sem anotações
-  const remaining = queryOne(`SELECT COUNT(*) as c FROM food_diary_items WHERE diary_id = ?`, item.diary_id) as any
+  const remaining = await queryOne(`SELECT COUNT(*) as c FROM food_diary_items WHERE diary_id = ?`, item.diary_id) as any
   if (remaining?.c === 0) {
-    runSql(`DELETE FROM food_diary WHERE id = ? AND owner_id = ? AND (notes IS NULL OR notes = '')`, item.diary_id, auth.user.id)
+    await runSql(`DELETE FROM food_diary WHERE id = ? AND owner_id = ? AND (notes IS NULL OR notes = '')`, item.diary_id, auth.user.id)
   }
   return jsonOk({ deleted: true })
 }

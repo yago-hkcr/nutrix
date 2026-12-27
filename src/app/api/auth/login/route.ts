@@ -23,7 +23,7 @@ export async function POST(req: Request) {
       return jsonError('Muitas tentativas de login. Aguarde alguns minutos antes de tentar novamente.', 429, 'RATE_LIMITED')
     }
 
-    const user = queryOne<{ id: number; name: string; email: string; password_hash: string; role: 'user' | 'admin'; status: string; locale: string; created_at: string }>(
+    const user = await queryOne<{ id: number; name: string; email: string; password_hash: string; role: 'user' | 'admin'; status: string; locale: string; created_at: string }>(
       `SELECT id, name, email, password_hash, role, status, locale, created_at FROM users WHERE email = ? COLLATE NOCASE`,
       email,
     )
@@ -37,8 +37,8 @@ export async function POST(req: Request) {
       return jsonError('Esta conta está suspensa. Entre em contato com o administrador.', 403, 'ACCOUNT_SUSPENDED')
     }
 
-    runSql(`UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?`, new Date().toISOString(), new Date().toISOString(), user.id)
-    const { token, expiresAt } = createSession(user.id, ip, req.headers.get('user-agent') || '')
+    await runSql(`UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?`, new Date().toISOString(), new Date().toISOString(), user.id)
+    const { token, expiresAt } = await createSession(user.id, ip, req.headers.get('user-agent') || '')
     const response = NextResponse.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role, locale: user.locale, created_at: user.created_at } })
     response.cookies.set(sessionCookieOptions(req, token, expiresAt))
     return response

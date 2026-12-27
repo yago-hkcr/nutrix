@@ -8,16 +8,16 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request) {
-  const auth = guardApi(req)
+  const auth = await guardApi(req)
   if (auth.response) return auth.response
   const url = new URL(req.url)
   const start = url.searchParams.get('start')
   const end = url.searchParams.get('end')
   let rows
   if (start && isValidDateStr(start) && end && isValidDateStr(end)) {
-    rows = queryAll(`SELECT * FROM training_sessions WHERE owner_id = ? AND session_date BETWEEN ? AND ? ORDER BY session_date DESC, id DESC`, auth.user.id, start, end)
+    rows = await queryAll(`SELECT * FROM training_sessions WHERE owner_id = ? AND session_date BETWEEN ? AND ? ORDER BY session_date DESC, id DESC`, auth.user.id, start, end)
   } else {
-    rows = queryAll(`SELECT * FROM training_sessions WHERE owner_id = ? ORDER BY session_date DESC, id DESC LIMIT 100`, auth.user.id)
+    rows = await queryAll(`SELECT * FROM training_sessions WHERE owner_id = ? ORDER BY session_date DESC, id DESC LIMIT 100`, auth.user.id)
   }
   const totalMin = rows.reduce((a: number, r: any) => a + Number(r.duration_min || 0), 0)
   const totalEstKcal = rows.reduce((a: number, r: any) => a + Number(r.calories_burned_est || 0), 0)
@@ -25,7 +25,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const auth = guardApi(req)
+  const auth = await guardApi(req)
   if (auth.response) return auth.response
   const body = await readJsonBody(req, 64 * 1024)
   const modality = cleanString(body.modality, 80) || 'Musculação'
@@ -34,14 +34,14 @@ export async function POST(req: Request) {
   const intensity = ['low', 'moderate', 'high', 'very_high'].includes(body.intensity) ? body.intensity : 'moderate'
   const sessionDate = body.sessionDate && isValidDateStr(String(body.sessionDate)) ? String(body.sessionDate) : todayStr()
 
-  const profile = getProfile(auth.user.id)
+  const profile = await getProfile(auth.user.id)
   const weightKg = profile?.weight_kg || 70
   const met = estimateMet(modality, intensity)
   // Gasto líquido estimado (acima do metabolismo de repouso)
   const estKcal = Math.round(((met - 1) * 3.5 * weightKg * durationMin) / 200)
   const pse = toNumberOrNull(body.perceivedExertion, 0, 10)
 
-  const res = runSql(
+  const res = await runSql(
     `INSERT INTO training_sessions (owner_id, session_date, start_time, modality, duration_min, intensity, perceived_exertion, calories_burned_est, notes)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     auth.user.id,
@@ -58,10 +58,10 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const auth = guardApi(req)
+  const auth = await guardApi(req)
   if (auth.response) return auth.response
   const id = Number(new URL(req.url).searchParams.get('id'))
-  const res = runSql(`DELETE FROM training_sessions WHERE id = ? AND owner_id = ?`, id, auth.user.id)
+  const res = await runSql(`DELETE FROM training_sessions WHERE id = ? AND owner_id = ?`, id, auth.user.id)
   if (res.changes === 0) return jsonError('Treino não encontrado ou sem permissão.', 404)
   return jsonOk({ deleted: true })
 }

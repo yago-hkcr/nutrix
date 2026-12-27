@@ -6,10 +6,10 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request) {
-  const user = getSessionUser(req)
+  const user = await getSessionUser(req)
   if (!user) return jsonOk({ authenticated: false, user: null })
-  const profile = getProfile(user.id)
-  const goal = getCurrentGoal(user.id)
+  const profile = await getProfile(user.id)
+  const goal = await getCurrentGoal(user.id)
   return jsonOk({
     authenticated: true,
     user,

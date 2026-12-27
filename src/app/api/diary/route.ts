@@ -1,6 +1,6 @@
 import { guardApi } from '@/lib/server/guard'
 import { handleRouteError, isValidDateStr, jsonError, jsonOk, readJsonBody } from '@/lib/server/http'
-import { queryAll, withTransaction, todayStr } from '@/lib/db/client'
+import { queryAll, withTransaction, todayStr, params } from '@/lib/db/client'
 import { buildDiaryItemValues, loadDiaryByDate } from '@/lib/server/diary-service'
 import { MEAL_TYPES } from '@/lib/nutrition/types'
 
@@ -8,7 +8,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request) {
-  const auth = guardApi(req)
+  const auth = await guardApi(req)
   if (auth.response) return auth.response
   const url = new URL(req.url)
   const start = url.searchParams.get('start')
@@ -22,16 +22,16 @@ export async function GET(req: Request) {
       dates.push(cur.toISOString().slice(0, 10))
       cur.setUTCDate(cur.getUTCDate() + 1)
     }
-    return jsonOk({ days: dates.map((d) => loadDiaryByDate(auth.user.id, d)) })
+    return jsonOk({ days: await Promise.all(dates.map((d) => loadDiaryByDate(auth.user.id, d))) })
   }
   const date = url.searchParams.get('date') || todayStr()
   if (!isValidDateStr(date)) return jsonError('Data inválida (formato esperado: YYYY-MM-DD).', 400)
-  return jsonOk(loadDiaryByDate(auth.user.id, date))
+  return jsonOk(await loadDiaryByDate(auth.user.id, date))
 }
 
 export async function POST(req: Request) {
   try {
-    const auth = guardApi(req)
+    const auth = await guardApi(req)
     if (auth.response) return auth.response
     const body = await readJsonBody(req, 256 * 1024)
     const entryDate = isValidDateStr(String(body.entryDate || '')) ? String(body.entryDate) : todayStr()
@@ -44,48 +44,49 @@ export async function POST(req: Request) {
 
     let photoId: number | null = null
     if (body.photoId) {
-      const ph = queryAll(`SELECT id FROM meal_photos WHERE id = ? AND owner_id = ?`, Number(body.photoId), auth.user.id)[0] as any
+      const ph = (await queryAll(`SELECT id FROM meal_photos WHERE id = ? AND owner_id = ?`, Number(body.photoId), auth.user.id))[0] as any
       if (!ph) return jsonError('Foto inválida ou não pertence ao seu usuário.', 400)
       photoId = ph.id
     }
 
     // Cálculo server-side por alimento real do banco (não aceita kcal inventada pelo cliente)
-    const built = rawItems.map((it) => buildDiaryItemValues(it, auth.user.id))
+    const built = await Promise.all(rawItems.map((it: any) => buildDiaryItemValues(it, auth.user.id)))
 
-    const id = withTransaction((db) => {
-      const m = db
-        .prepare(`INSERT INTO food_diary (owner_id, entry_date, meal_type, meal_label, photo_id, notes, updated_at) VALUES (?, ?, ?, ?, ?, ?, datetime('now'))`)
-        .run(auth.user.id, entryDate, mealType, mealLabel, photoId, body.notes ? String(body.notes).slice(0, 500) : null)
-      const diaryId = Number(m.lastInsertRowid)
-      const ins = db.prepare(
-        `INSERT INTO food_diary_items
-        (diary_id, owner_id, food_id, recipe_id, food_name, prep_state, quantity_g, calories, protein_g, carbs_g, fat_g, saturated_fat_g, fiber_g, sodium_mg, source_label, confidence)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    const id = await withTransaction(async (tx) => {
+      const m = await tx.run(
+        `INSERT INTO food_diary (owner_id, entry_date, meal_type, meal_label, photo_id, notes, updated_at) VALUES (?, ?, ?, ?, ?, ?, datetime('now'))`,
+        params([auth.user.id, entryDate, mealType, mealLabel, photoId, body.notes ? String(body.notes).slice(0, 500) : null]),
       )
+      const diaryId = Number(m.lastInsertRowid)
       for (const it of built) {
-        ins.run(
-          diaryId,
-          auth.user.id,
-          it.foodId,
-          it.recipeId,
-          it.foodName,
-          it.prepState,
-          it.quantityG,
-          it.calories,
-          it.protein,
-          it.carbs,
-          it.fat,
-          it.saturatedFat,
-          it.fiber,
-          it.sodiumMg,
-          it.sourceLabel,
-          it.confidence,
+        await tx.run(
+          `INSERT INTO food_diary_items
+          (diary_id, owner_id, food_id, recipe_id, food_name, prep_state, quantity_g, calories, protein_g, carbs_g, fat_g, saturated_fat_g, fiber_g, sodium_mg, source_label, confidence)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          params([
+            diaryId,
+            auth.user.id,
+            it.foodId,
+            it.recipeId,
+            it.foodName,
+            it.prepState,
+            it.quantityG,
+            it.calories,
+            it.protein,
+            it.carbs,
+            it.fat,
+            it.saturatedFat,
+            it.fiber,
+            it.sodiumMg,
+            it.sourceLabel,
+            it.confidence,
+          ]),
         )
       }
       return diaryId
     })
 
-    return jsonOk({ id, day: loadDiaryByDate(auth.user.id, entryDate) }, 201)
+    return jsonOk({ id, day: await loadDiaryByDate(auth.user.id, entryDate) }, 201)
   } catch (err) {
     return handleRouteError(err)
   }

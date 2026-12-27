@@ -9,19 +9,19 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request) {
-  const auth = guardApi(req)
+  const auth = await guardApi(req)
   if (auth.response) return auth.response
-  const current = getCurrentGoal(auth.user.id)
-  const history = queryAll(`SELECT id, objective, calories_kcal, protein_g, carbs_g, fat_g, fiber_g, water_ml, bmr_kcal, tdee_kcal, method_bmr, effective_from, reason, created_at, is_current FROM nutrition_goals WHERE owner_id = ? ORDER BY id DESC LIMIT 30`, auth.user.id)
+  const current = await getCurrentGoal(auth.user.id)
+  const history = await queryAll(`SELECT id, objective, calories_kcal, protein_g, carbs_g, fat_g, fiber_g, water_ml, bmr_kcal, tdee_kcal, method_bmr, effective_from, reason, created_at, is_current FROM nutrition_goals WHERE owner_id = ? ORDER BY id DESC LIMIT 30`, auth.user.id)
   return jsonOk({ current, history })
 }
 
 export async function POST(req: Request) {
   try {
-    const auth = guardApi(req)
+    const auth = await guardApi(req)
     if (auth.response) return auth.response
     const body = await readJsonBody(req, 64 * 1024)
-    const row = getProfile(auth.user.id)
+    const row = await getProfile(auth.user.id)
     if (!row || !row.age || !row.height_cm || !row.weight_kg) {
       return jsonError('Complete o perfil do atleta antes de calcular metas.', 400, 'PROFILE_INCOMPLETE')
     }
@@ -63,18 +63,18 @@ export async function POST(req: Request) {
         waterDailyAvgMl: Math.round(water),
         warnings: [...nutrition.warnings, { code: 'USER_CUSTOM_GOAL', severity: 'info' as const, title: 'Meta personalizada pelo usuário', message: 'Metas definidas manualmente devem ser revisadas com um nutricionista. A plataforma verifica apenas pisos básicos de segurança.' }],
       }
-      runSql(`UPDATE athlete_profiles SET objective = ?, updated_at = datetime('now') WHERE user_id = ?`, input.objective, auth.user.id)
-      const id = upsertGoalFromNutrition(auth.user.id, customBreakdown, input.objective, 'Meta personalizada pelo usuário')
+      await runSql(`UPDATE athlete_profiles SET objective = ?, updated_at = datetime('now') WHERE user_id = ?`, input.objective, auth.user.id)
+      const id = await upsertGoalFromNutrition(auth.user.id, customBreakdown, input.objective, 'Meta personalizada pelo usuário')
       void queryOne
-      return jsonOk({ id, current: getCurrentGoal(auth.user.id), nutrition: customBreakdown })
+      return jsonOk({ id, current: await getCurrentGoal(auth.user.id), nutrition: customBreakdown })
     }
 
     const nutrition = calculateNutrition(input)
-    runSql(`UPDATE athlete_profiles SET objective = ?, updated_at = datetime('now') WHERE user_id = ?`, input.objective, auth.user.id)
-    const id = upsertGoalFromNutrition(auth.user.id, nutrition, input.objective, body.reason ? String(body.reason).slice(0, 150) : 'Recalculo solicitado pelo usuário')
+    await runSql(`UPDATE athlete_profiles SET objective = ?, updated_at = datetime('now') WHERE user_id = ?`, input.objective, auth.user.id)
+    const id = await upsertGoalFromNutrition(auth.user.id, nutrition, input.objective, body.reason ? String(body.reason).slice(0, 150) : 'Recalculo solicitado pelo usuário')
     void todayStr
     void parseJson
-    return jsonOk({ id, current: getCurrentGoal(auth.user.id), nutrition })
+    return jsonOk({ id, current: await getCurrentGoal(auth.user.id), nutrition })
   } catch (err) {
     return handleRouteError(err)
   }

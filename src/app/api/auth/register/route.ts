@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { queryOne, runSql, getDb } from '../../../../lib/db/client'
+import { queryOne, runSql } from '../../../../lib/db/client'
 import { hashPassword } from '../../../../lib/auth/password'
 import { createSession, sessionCookieOptions } from '../../../../lib/auth/session'
 import { checkCsrfOrigin, cleanString, getClientIp, jsonError, jsonOk, rateLimit, readJsonBody, handleRouteError } from '../../../../lib/server/http'
@@ -28,17 +28,17 @@ export async function POST(req: Request) {
       return jsonError('É necessário aceitar os Termos e a Política de Privacidade (LGPD) para criar sua conta.', 400, 'LGPD_CONSENT_REQUIRED')
     }
 
-    const existing = queryOne(`SELECT id FROM users WHERE email = ? COLLATE NOCASE`, email)
+    const existing = await queryOne(`SELECT id FROM users WHERE email = ? COLLATE NOCASE`, email)
     if (existing) return jsonError('Já existe uma conta com este e-mail. Faça login.', 409, 'EMAIL_EXISTS')
 
     const passwordHash = hashPassword(password)
-    const countRow = queryOne<{ c: number }>(`SELECT COUNT(*) as c FROM users`)
+    const countRow = await queryOne<{ c: number }>(`SELECT COUNT(*) as c FROM users`)
     const adminEmails = (process.env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
     // Primeiro usuário do ambiente recebe papel admin para administrar a plataforma; também e-mails em ADMIN_EMAILS.
     const role = (countRow && countRow.c === 0) || adminEmails.includes(email) ? 'admin' : 'user'
 
     const nowIso = new Date().toISOString()
-    const res = runSql(
+    const res = await runSql(
       `INSERT INTO users (name, email, password_hash, role, locale, created_at, updated_at, last_login_at) VALUES (?, ?, ?, ?, 'pt-BR', ?, ?, ?)`,
       name,
       email,
@@ -49,13 +49,12 @@ export async function POST(req: Request) {
       nowIso,
     )
     const userId = res.lastInsertRowid
-    runSql(`INSERT INTO athlete_profiles (user_id, full_name, lgpd_consent_at, updated_at) VALUES (?, ?, ?, ?)`, userId, name, nowIso, nowIso)
+    await runSql(`INSERT INTO athlete_profiles (user_id, full_name, lgpd_consent_at, updated_at) VALUES (?, ?, ?, ?)`, userId, name, nowIso, nowIso)
 
-    const { token, expiresAt } = createSession(userId, ip, req.headers.get('user-agent') || '')
+    const { token, expiresAt } = await createSession(userId, ip, req.headers.get('user-agent') || '')
     const user = { id: userId, name, email, role, status: 'active', locale: 'pt-BR', created_at: nowIso }
     const response = NextResponse.json({ user, isFirstAdmin: role === 'admin', lgpdNote: 'Seus dados são armazenados com isolamento por usuário e proteção de sessão.' })
     response.cookies.set(sessionCookieOptions(req, token, expiresAt))
-    void getDb
     return response
   } catch (err) {
     return handleRouteError(err)

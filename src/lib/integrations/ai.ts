@@ -118,7 +118,7 @@ export class AiProviderError extends Error {
   }
 }
 
-function logAiUsage(entry: {
+async function logAiUsage(entry: {
   ownerId: number | null
   feature: string
   provider: string
@@ -131,7 +131,7 @@ function logAiUsage(entry: {
   durationMs: number
 }) {
   try {
-    runSql(
+    await runSql(
       `INSERT INTO ai_usage_logs (owner_id, feature, provider, model, prompt_tokens, completion_tokens, total_tokens, status, error_code, duration_ms, estimated_cost_usd)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
       entry.ownerId,
@@ -169,7 +169,7 @@ export async function callAi(input: AiCallInput): Promise<AiCallResult> {
     else if (provider === 'groq') result = await callGroq(input)
     else result = await callOllama(input)
 
-    logAiUsage({
+    await logAiUsage({
       ownerId: input.userId,
       feature: input.feature,
       provider,
@@ -183,7 +183,7 @@ export async function callAi(input: AiCallInput): Promise<AiCallResult> {
     return result as AiCallResult
   } catch (err) {
     const code = err instanceof AiProviderError ? err.code : 'AI_UNEXPECTED_ERROR'
-    logAiUsage({
+    await logAiUsage({
       ownerId: input.userId,
       feature: input.feature,
       provider,

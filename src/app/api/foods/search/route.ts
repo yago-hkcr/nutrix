@@ -11,7 +11,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request) {
-  const auth = guardApi(req)
+  const auth = await guardApi(req)
   if (auth.response) return auth.response
 
   const url = new URL(req.url)
@@ -28,7 +28,7 @@ export async function GET(req: Request) {
   const live = url.searchParams.get('live') || 'none' // none | off | usda | all
   const similarToId = Number(url.searchParams.get('similarTo') || '0')
 
-  const allVisible = getAllVisibleFoods(auth.user.id)
+  const allVisible = await getAllVisibleFoods(auth.user.id)
   let filtered: { food: FoodItem; score: number }[] = []
   const targetPrep = prepState || detectPrepQuery(q) || null
 

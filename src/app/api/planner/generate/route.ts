@@ -9,10 +9,10 @@ export const runtime = 'nodejs'
 
 export async function POST(req: Request) {
   try {
-    const auth = guardApi(req)
+    const auth = await guardApi(req)
     if (auth.response) return auth.response
     const body = await readJsonBody(req, 64 * 1024)
-    const profile = getProfile(auth.user.id)
+    const profile = await getProfile(auth.user.id)
     if (!profile || !profile.onboarding_completed || !profile.age || !profile.height_cm || !profile.weight_kg) {
       return jsonError('Complete seu perfil e avaliação inicial no Onboarding antes de gerar dietas.', 400, 'PROFILE_INCOMPLETE')
     }
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     }
 
     const scope = body.scope === 'weekly' ? 'weekly' : 'daily'
-    const result = executeGeneratePlan(auth.user.id, input, nutrition, scope, body.name, body.startDate, body.seed)
+    const result = await executeGeneratePlan(auth.user.id, input, nutrition, scope, body.name, body.startDate, body.seed)
     return jsonOk(result, 201)
   } catch (err) {
     return handleRouteError(err)

@@ -9,24 +9,24 @@ import { OBJECTIVES } from '@/lib/nutrition/types'
 export const runtime = 'nodejs'
 export const maxDuration = 90
 
-function buildRealUserContext(userId: number) {
-  const profileRow = getProfile(userId)
+async function buildRealUserContext(userId: number) {
+  const profileRow = await getProfile(userId)
   const profile = profileToPublic(profileRow)
-  const goal = getCurrentGoal(userId)
+  const goal = await getCurrentGoal(userId)
   const today = todayStr()
-  const diary = loadDiaryByDate(userId, today)
-  const water = queryAll(`SELECT logged_at, amount_ml FROM hydration_logs WHERE owner_id = ? AND log_date = ? ORDER BY id DESC`, userId, today)
+  const diary = await loadDiaryByDate(userId, today)
+  const water = await queryAll(`SELECT logged_at, amount_ml FROM hydration_logs WHERE owner_id = ? AND log_date = ? ORDER BY id DESC`, userId, today)
 
   const start7 = dateStrOffset(-6)
-  const weekCalories = queryAll(
+  const weekCalories = await queryAll(
     `SELECT d.entry_date as date, SUM(i.calories) as calories, SUM(i.protein_g) as protein
      FROM food_diary d JOIN food_diary_items i ON i.diary_id = d.id
      WHERE d.owner_id = ? AND d.entry_date >= ? GROUP BY d.entry_date`,
     userId,
     start7,
   ) as any[]
-  const workouts = queryAll(`SELECT session_date, modality, duration_min, intensity FROM training_sessions WHERE owner_id = ? AND session_date >= ?`, userId, start7)
-  const activePlan = queryAll(`SELECT id, name, scope, objective, target_calories FROM meal_plans WHERE owner_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1`, userId) as any[]
+  const workouts = await queryAll(`SELECT session_date, modality, duration_min, intensity FROM training_sessions WHERE owner_id = ? AND session_date >= ?`, userId, start7)
+  const activePlan = await queryAll(`SELECT id, name, scope, objective, target_calories FROM meal_plans WHERE owner_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1`, userId) as any[]
 
   const objectiveLabel = OBJECTIVES.find((o) => o.value === (goal?.objective || profile?.objective))?.label || profile?.objective || 'não definido'
 
@@ -112,10 +112,10 @@ function buildRealUserContext(userId: number) {
 }
 
 export async function GET(req: Request) {
-  const auth = guardApi(req)
+  const auth = await guardApi(req)
   if (auth.response) return auth.response
   const conv = (new URL(req.url).searchParams.get('conversationId') || 'main').slice(0, 64)
-  const messages = queryAll(
+  const messages = await queryAll(
     `SELECT id, role, content, provider, model, created_at FROM chat_messages WHERE owner_id = ? AND conversation_id = ? ORDER BY id ASC LIMIT 100`,
     auth.user.id,
     conv,
@@ -124,16 +124,16 @@ export async function GET(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  const auth = guardApi(req)
+  const auth = await guardApi(req)
   if (auth.response) return auth.response
   const conv = (new URL(req.url).searchParams.get('conversationId') || 'main').slice(0, 64)
-  runSql(`DELETE FROM chat_messages WHERE owner_id = ? AND conversation_id = ?`, auth.user.id, conv)
+  await runSql(`DELETE FROM chat_messages WHERE owner_id = ? AND conversation_id = ?`, auth.user.id, conv)
   return jsonOk({ cleared: true })
 }
 
 export async function POST(req: Request) {
   try {
-    const auth = guardApi(req)
+    const auth = await guardApi(req)
     if (auth.response) return auth.response
     const rl = rateLimit(`chat:user:${auth.user.id}`, 30, 60 * 60 * 1000)
     if (!rl.ok) return jsonError('Limite de mensagens por hora atingido (proteção de cota gratuita). Aguarde um pouco.', 429, 'CHAT_RATE_LIMITED')
@@ -151,16 +151,16 @@ export async function POST(req: Request) {
     const conversationId = String(body.conversationId || 'main').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'main'
 
     // Histórico real da conversa ANTES de salvar a mensagem atual
-    const prior = queryAll(
+    const prior = await queryAll(
       `SELECT role, content FROM chat_messages WHERE owner_id = ? AND conversation_id = ? ORDER BY id DESC LIMIT 10`,
       auth.user.id,
       conversationId,
     ) as any[]
     prior.reverse()
 
-    runSql(`INSERT INTO chat_messages (owner_id, conversation_id, role, content) VALUES (?, ?, 'user', ?)`, auth.user.id, conversationId, message)
+    await runSql(`INSERT INTO chat_messages (owner_id, conversation_id, role, content) VALUES (?, ?, 'user', ?)`, auth.user.id, conversationId, message)
 
-    const { context, summary } = buildRealUserContext(auth.user.id)
+    const { context, summary } = await buildRealUserContext(auth.user.id)
     const clinicalActive = Array.isArray((context.perfil as any).sinais_clinicos_ativos) && (context.perfil as any).sinais_clinicos_ativos.length > 0
 
     const systemPrompt = [
@@ -196,7 +196,7 @@ export async function POST(req: Request) {
       feature: 'assistant_chat',
     })
 
-    runSql(
+    await runSql(
       `INSERT INTO chat_messages (owner_id, conversation_id, role, content, provider, model, meta_json) VALUES (?, ?, 'assistant', ?, ?, ?, ?)`,
       auth.user.id,
       conversationId,

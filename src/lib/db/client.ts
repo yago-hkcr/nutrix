@@ -1,25 +1,26 @@
 /**
- * NUTRIX — Conexão e helpers do banco SQL (node:sqlite nativo do Node.js)
- * Banco persistente em data/nutrix.db, com WAL, chaves estrangeiras e transações.
+ * NUTRIX — Acesso ao banco SQL (assíncrono, multi-backend).
+ *
+ *  - Local (padrão): SQLite persistente em data/nutrix.db via node:sqlite.
+ *  - Produção gratuita persistente: Turso/libSQL quando TURSO_DATABASE_URL +
+ *    TURSO_AUTH_TOKEN estão definidos (ver driver.ts).
+ *
  * Todos os parâmetros usam placeholders (?) — imune a SQL Injection.
+ * O esquema (26 tabelas), fontes e o catálogo verificado TACO/USDA são
+ * inicializados/sincronizados automaticamente de forma idempotente no primeiro uso.
  */
 
-import { DatabaseSync } from 'node:sqlite'
-import path from 'node:path'
 import fs from 'node:fs'
+import path from 'node:path'
 import crypto from 'node:crypto'
 import { SCHEMA_SQL } from './schema'
 import { TACO_SEED, USDA_SEED, type SeedFood } from './seed-foods'
 import { normalizeText } from '../nutrition/food-search'
+import { createSqliteDriver, createTursoDriver, type DbDriver, type DbExecutor, type RunResult, type SqlArg, type Statement } from './driver'
 
-// Evita ruído de ExperimentalWarning do node:sqlite no terminal sem esconder erros reais
-process.removeAllListeners('warning')
-process.on('warning', (warning) => {
-  if (warning.name === 'ExperimentalWarning' && String(warning.message).includes('SQLite')) return
-  console.warn(`[Node ${warning.name}]`, warning.message)
-})
+export type { DbDriver, DbExecutor, RunResult, Statement }
 
-export type SqlValue = string | number | null | Uint8Array
+export type SqlValue = SqlArg
 
 export function param(v: unknown): SqlValue {
   if (v === undefined || v === null) return null
@@ -27,7 +28,9 @@ export function param(v: unknown): SqlValue {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null
   if (typeof v === 'string') return v
   if (v instanceof Date) return v.toISOString()
-  if (v instanceof Uint8Array || Buffer.isBuffer(v)) return v as Uint8Array
+  if (v instanceof Uint8Array) return v
+  if (v instanceof ArrayBuffer) return new Uint8Array(v)
+  if (ArrayBuffer.isView(v)) return new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
   return JSON.stringify(v)
 }
 
@@ -48,201 +51,262 @@ export function parseJson<T>(s: unknown, fallback: T): T {
   }
 }
 
+// ============================================================================
+// Inicialização idempotente (esquema + migrações + fontes + catálogo verificado)
+// ============================================================================
+
 const DATA_DIR = process.env.NUTRIX_DATA_DIR || path.join(process.cwd(), 'data')
 
-function migrateColumns(db: DatabaseSync) {
-  const cols = db.prepare(`PRAGMA table_info(food_items)`).all() as any[]
-  const names = new Set(cols.map((c) => c.name))
-  if (!names.has('barcode')) {
-    db.exec(`ALTER TABLE food_items ADD COLUMN barcode TEXT`)
-  }
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_food_items_barcode ON food_items(barcode)`)
-  // Backfill a partir de food_barcodes quando ausente
-  db.exec(`UPDATE food_items SET barcode = (SELECT barcode FROM food_barcodes b WHERE b.food_id = food_items.id LIMIT 1) WHERE barcode IS NULL AND EXISTS (SELECT 1 FROM food_barcodes b WHERE b.food_id = food_items.id)`)
-}
+const SEED_SOURCES = [
+  {
+    code: 'TACO',
+    name: 'TACO — Tabela Brasileira de Composição de Alimentos (NEPA/UNICAMP)',
+    license: 'Tabela pública de referência acadêmica brasileira — citar NEPA/UNICAMP',
+    url: 'https://www.nepa.unicamp.br/taco/',
+    attribution: 'NEPA/UNICAMP — Tabela Brasileira de Composição de Alimentos (TACO)',
+    notes: 'Alimentos brasileiros de referência. Importação adicional de planilhas oficiais via CSV disponível no Painel Admin.',
+  },
+  {
+    code: 'TBCA',
+    name: 'TBCA — Tabela Brasileira de Composição de Alimentos (USP)',
+    license: 'Tabela de consulta acadêmica — respeitar termos do tbca.net.br',
+    url: 'https://www.tbca.net.br/',
+    attribution: 'USP / Laboratório de Análise Nutricional de Alimentos — TBCA',
+    notes: 'A TBCA não oferece API REST pública gratuita oficial. Utilize o importador CSV oficial no Painel Admin para carregar os registros do seu download autorizado.',
+  },
+  {
+    code: 'USDA',
+    name: 'USDA FoodData Central',
+    license: 'Domínio público dos EUA (U.S. Public Domain)',
+    url: 'https://fdc.nal.usda.gov/',
+    attribution: 'U.S. Department of Agriculture, Agricultural Research Service. FoodData Central.',
+    notes: 'Integração por API oficial no backend. DEMO_KEY funciona sem cadastro (limites estritos); USDA_API_KEY gratuita eleva para ~1.000 req/h.',
+  },
+  {
+    code: 'OFF',
+    name: 'Open Food Facts',
+    license: 'Open Database License (ODbL) — conteúdo sob licença aberta',
+    url: 'https://world.openfoodfacts.org/',
+    attribution: 'Open Food Facts — banco de dados aberto de produtos alimentícios',
+    notes: 'Integração gratuita e sem chave por API oficial. Produtos industrializados e busca por código de barras.',
+  },
+  {
+    code: 'CUSTOM',
+    name: 'Alimentos cadastrados por usuários',
+    license: 'Fornecido pelo próprio usuário (rótulo ou fonte informada)',
+    url: null,
+    attribution: 'Cadastro próprio / informado pelo usuário no rótulo',
+    notes: 'Alimentos personalizados são visíveis apenas ao seu dono.',
+  },
+]
 
-function insertSeedFood(db: DatabaseSync, sourceId: number, f: SeedFood): boolean {
-  // Idempotência explícita: o UNIQUE(source_id, external_id) não protege itens com external_id NULL
-  const existing = f.external_id
-    ? db.prepare(`SELECT id FROM food_items WHERE source_id = ? AND external_id = ?`).get(sourceId, f.external_id)
-    : db.prepare(`SELECT id FROM food_items WHERE source_id = ? AND name = ?`).get(sourceId, f.name)
-  if (existing) return false
+const INSERT_SEED_FOOD_SQL = `INSERT OR IGNORE INTO food_items
+  (source_id, external_id, name, international_name, category, calories_100g, protein_100g, carbs_100g, fat_100g,
+   saturated_fat_100g, fiber_100g, sugars_100g, sodium_mg_100g, serving_size_g, serving_label, unit_weight_g,
+   prep_state, country, budget_tier, allergens_json, tags_json, reference_label, search_text, verified)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'BR', ?, ?, ?, ?, ?, 1)`
 
+function seedFoodArgs(sourceId: number, f: SeedFood): SqlValue[] {
   const allergens = f.allergens ?? []
   const tags = f.tags ?? []
   const searchText = normalizeText(`${f.name} ${f.international_name || ''} ${f.category} ${tags.join(' ')}`)
-  const res = db
-    .prepare(
-      `INSERT OR IGNORE INTO food_items
-      (source_id, external_id, name, international_name, category, calories_100g, protein_100g, carbs_100g, fat_100g,
-       saturated_fat_100g, fiber_100g, sugars_100g, sodium_mg_100g, serving_size_g, serving_label, unit_weight_g,
-       prep_state, country, budget_tier, allergens_json, tags_json, reference_label, search_text, verified)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'BR', ?, ?, ?, ?, ?, 1)`,
-    )
-    .run(
-      ...params([
-        sourceId,
-        f.external_id,
-        f.name,
-        f.international_name ?? null,
-        f.category,
-        f.calories_100g,
-        f.protein_100g,
-        f.carbs_100g,
-        f.fat_100g,
-        f.saturated_fat_100g ?? null,
-        f.fiber_100g ?? null,
-        f.sugars_100g ?? null,
-        f.sodium_mg_100g ?? null,
-        f.serving_size_g ?? f.unit_weight_g ?? 100,
-        f.serving_label ?? '100 g',
-        f.unit_weight_g ?? null,
-        f.prep_state,
-        f.budget_tier ?? 'medium',
-        jsonStr(allergens),
-        jsonStr(tags),
-        f.reference_label ?? (f.source === 'TACO' ? 'TACO (NEPA/UNICAMP)' : 'USDA FoodData Central'),
-        searchText,
-      ]),
-    )
-  if (Number(res.changes) > 0) {
-    const foodId = Number(res.lastInsertRowid)
-    const insPortion = db.prepare(`INSERT INTO food_portions (food_id, label, weight_g, unit) VALUES (?, ?, ?, 'g')`)
-    const portions = f.portions?.length
-      ? f.portions
-      : f.unit_weight_g
-        ? [{ label: '1 porção / unidade padrão', weight_g: f.unit_weight_g }]
-        : []
-    for (const p of portions) {
-      insPortion.run(...params([foodId, p.label, p.weight_g]))
-    }
-    return true
-  }
-  return false
+  return params([
+    sourceId,
+    f.external_id,
+    f.name,
+    f.international_name ?? null,
+    f.category,
+    f.calories_100g,
+    f.protein_100g,
+    f.carbs_100g,
+    f.fat_100g,
+    f.saturated_fat_100g ?? null,
+    f.fiber_100g ?? null,
+    f.sugars_100g ?? null,
+    f.sodium_mg_100g ?? null,
+    f.serving_size_g ?? f.unit_weight_g ?? 100,
+    f.serving_label ?? '100 g',
+    f.unit_weight_g ?? null,
+    f.prep_state,
+    f.budget_tier ?? 'medium',
+    jsonStr(allergens),
+    jsonStr(tags),
+    f.reference_label ?? (f.source === 'TACO' ? 'TACO (NEPA/UNICAMP)' : 'USDA FoodData Central'),
+    searchText,
+  ])
 }
 
-function initDatabase(db: DatabaseSync) {
-  db.exec('PRAGMA journal_mode = WAL;')
-  db.exec('PRAGMA foreign_keys = ON;')
-  db.exec('PRAGMA busy_timeout = 5000;')
-  db.exec(SCHEMA_SQL)
-  migrateColumns(db)
+async function syncSeedFoods(driver: DbDriver): Promise<void> {
+  const srcRows = await driver.all<{ id: number; code: string }>(`SELECT id, code FROM food_sources WHERE code IN ('TACO', 'USDA')`)
+  const tacoId = Number(srcRows.find((r) => r.code === 'TACO')?.id || 0)
+  const usdaId = Number(srcRows.find((r) => r.code === 'USDA')?.id || 0)
+  if (!tacoId || !usdaId) return
 
-  const sources = [
-    {
-      code: 'TACO',
-      name: 'TACO — Tabela Brasileira de Composição de Alimentos (NEPA/UNICAMP)',
-      license: 'Tabela pública de referência acadêmica brasileira — citar NEPA/UNICAMP',
-      url: 'https://www.nepa.unicamp.br/taco/',
-      attribution: 'NEPA/UNICAMP — Tabela Brasileira de Composição de Alimentos (TACO)',
-      notes: 'Alimentos brasileiros de referência. Importação adicional de planilhas oficiais via CSV disponível no Painel Admin.',
-    },
-    {
-      code: 'TBCA',
-      name: 'TBCA — Tabela Brasileira de Composição de Alimentos (USP)',
-      license: 'Tabela de consulta acadêmica — respeitar termos do tbca.net.br',
-      url: 'https://www.tbca.net.br/',
-      attribution: 'USP / Laboratório de Análise Nutricional de Alimentos — TBCA',
-      notes: 'A TBCA não oferece API REST pública gratuita oficial. Utilize o importador CSV oficial no Painel Admin para carregar os registros do seu download autorizado.',
-    },
-    {
-      code: 'USDA',
-      name: 'USDA FoodData Central',
-      license: 'Domínio público dos EUA (U.S. Public Domain)',
-      url: 'https://fdc.nal.usda.gov/',
-      attribution: 'U.S. Department of Agriculture, Agricultural Research Service. FoodData Central.',
-      notes: 'Integração por API oficial no backend. DEMO_KEY funciona sem cadastro (limites estritos); USDA_API_KEY gratuita eleva para ~1.000 req/h.',
-    },
-    {
-      code: 'OFF',
-      name: 'Open Food Facts',
-      license: 'Open Database License (ODbL) — conteúdo sob licença aberta',
-      url: 'https://world.openfoodfacts.org/',
-      attribution: 'Open Food Facts — banco de dados aberto de produtos alimentícios',
-      notes: 'Integração gratuita e sem chave por API oficial. Produtos industrializados e busca por código de barras.',
-    },
-    {
-      code: 'CUSTOM',
-      name: 'Alimentos cadastrados por usuários',
-      license: 'Fornecido pelo próprio usuário (rótulo ou fonte informada)',
-      url: null,
-      attribution: 'Cadastro próprio / informado pelo usuário no rótulo',
-      notes: 'Alimentos personalizados são visíveis apenas ao seu dono.',
-    },
-  ]
-  const insSrc = db.prepare(
-    `INSERT INTO food_sources (code, name, license, url, attribution, notes)
-     VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT(code) DO UPDATE SET name=excluded.name, license=excluded.license, url=excluded.url, attribution=excluded.attribution, notes=excluded.notes`,
-  )
-  for (const s of sources) {
-    insSrc.run(...params([s.code, s.name, s.license, s.url, s.attribution, s.notes]))
-  }
-
-  // Sincronização idempotente do seed: insere apenas os alimentos que ainda não existem,
+  // Sincronização idempotente: insere apenas os alimentos que ainda não existem,
   // para que itens novos adicionados ao catálogo cheguem também a bancos já inicializados.
-  const tacoId = Number((db.prepare(`SELECT id FROM food_sources WHERE code='TACO'`).get() as { id: number }).id)
-  const usdaId = Number((db.prepare(`SELECT id FROM food_sources WHERE code='USDA'`).get() as { id: number }).id)
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    for (const f of TACO_SEED) insertSeedFood(db, tacoId, f)
-    for (const f of USDA_SEED) insertSeedFood(db, usdaId, f)
-    db.exec('COMMIT')
-  } catch (e) {
-    db.exec('ROLLBACK')
-    throw e
+  const existing = await driver.all<{ source_id: number; external_id: string | null; name: string }>(
+    `SELECT source_id, external_id, name FROM food_items WHERE owner_id IS NULL`,
+  )
+  const keyOf = (sourceId: number, f: SeedFood) => (f.external_id ? `e|${sourceId}|${f.external_id}` : `n|${sourceId}|${f.name}`)
+  const seen = new Set(existing.map((r) => (r.external_id ? `e|${r.source_id}|${r.external_id}` : `n|${r.source_id}|${r.name}`)))
+
+  const pending: { sourceId: number; food: SeedFood }[] = []
+  for (const [sourceId, list] of [
+    [tacoId, TACO_SEED],
+    [usdaId, USDA_SEED],
+  ] as [number, SeedFood[]][]) {
+    for (const f of list) {
+      const key = keyOf(sourceId, f)
+      if (seen.has(key)) continue
+      seen.add(key)
+      pending.push({ sourceId, food: f })
+    }
+  }
+  if (!pending.length) return
+
+  // Inserções em lote (1 round-trip por bloco mesmo em banco remoto)
+  const CHUNK = 40
+  for (let i = 0; i < pending.length; i += CHUNK) {
+    const chunk = pending.slice(i, i + CHUNK)
+    const results = await driver.batch(chunk.map(({ sourceId, food }) => ({ sql: INSERT_SEED_FOOD_SQL, args: seedFoodArgs(sourceId, food) })))
+    const portionStmts: Statement[] = []
+    results.forEach((res, idx) => {
+      if (res.changes <= 0 || !res.lastInsertRowid) return
+      const f = chunk[idx].food
+      const portions = f.portions?.length
+        ? f.portions
+        : f.unit_weight_g
+          ? [{ label: '1 porção / unidade padrão', weight_g: f.unit_weight_g }]
+          : []
+      for (const p of portions) {
+        portionStmts.push({
+          sql: `INSERT INTO food_portions (food_id, label, weight_g, unit) VALUES (?, ?, ?, 'g')`,
+          args: params([res.lastInsertRowid, p.label, p.weight_g]),
+        })
+      }
+    })
+    if (portionStmts.length) await driver.batch(portionStmts)
   }
 }
+
+async function initializeDatabase(driver: DbDriver): Promise<void> {
+  if (driver.dialect === 'sqlite') {
+    await driver.exec('PRAGMA journal_mode = WAL;')
+    await driver.exec('PRAGMA foreign_keys = ON;')
+    await driver.exec('PRAGMA busy_timeout = 5000;')
+  } else {
+    // libSQL/Turso: garante integridade referencial (cascata LGPD); ignorado se o servidor não permitir
+    try {
+      await driver.exec('PRAGMA foreign_keys = ON;')
+    } catch {}
+  }
+
+  const hasUsers = await driver.get<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'users'`)
+  const freshSchema = !hasUsers
+  if (freshSchema) await driver.exec(SCHEMA_SQL)
+
+  // Migração idempotente de bancos antigos (coluna barcode em food_items)
+  if (!freshSchema) {
+    const cols = await driver.all<{ name: string }>(`SELECT name FROM pragma_table_info('food_items')`)
+    const names = new Set(cols.map((c) => c.name))
+    if (!names.has('barcode')) await driver.exec(`ALTER TABLE food_items ADD COLUMN barcode TEXT`)
+    await driver.exec(`CREATE INDEX IF NOT EXISTS idx_food_items_barcode ON food_items(barcode)`)
+    await driver.exec(
+      `UPDATE food_items SET barcode = (SELECT barcode FROM food_barcodes b WHERE b.food_id = food_items.id LIMIT 1) WHERE barcode IS NULL AND EXISTS (SELECT 1 FROM food_barcodes b WHERE b.food_id = food_items.id)`,
+    )
+  }
+
+  // Fontes de dados (upsert em lote)
+  await driver.batch(
+    SEED_SOURCES.map((s) => ({
+      sql: `INSERT INTO food_sources (code, name, license, url, attribution, notes)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(code) DO UPDATE SET name=excluded.name, license=excluded.license, url=excluded.url, attribution=excluded.attribution, notes=excluded.notes`,
+      args: params([s.code, s.name, s.license, s.url, s.attribution, s.notes]),
+    })),
+  )
+
+  await syncSeedFoods(driver)
+}
+
+// ============================================================================
+// Seleção do backend + singleton (sobrevive a hot reload em desenvolvimento)
+// ============================================================================
 
 declare global {
   // eslint-disable-next-line no-var
-  var __nutrixDb: DatabaseSync | undefined
+  var __nutrixDriver: DbDriver | undefined
+  // eslint-disable-next-line no-var
+  var __nutrixInit: Promise<DbDriver> | undefined
 }
 
-export function getDb(): DatabaseSync {
-  if (globalThis.__nutrixDb) return globalThis.__nutrixDb
+function createDriver(): DbDriver {
+  const url = (process.env.TURSO_DATABASE_URL || process.env.LIBSQL_URL || '').trim()
+  if (url) {
+    const token = (process.env.TURSO_AUTH_TOKEN || process.env.LIBSQL_AUTH_TOKEN || '').trim()
+    return createTursoDriver(url, token)
+  }
+  // SQLite local (node:sqlite)
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite')
   fs.mkdirSync(DATA_DIR, { recursive: true })
   const dbFile = path.join(DATA_DIR, 'nutrix.db')
   const db = new DatabaseSync(dbFile)
-  initDatabase(db)
-  if (process.env.NODE_ENV !== 'production') {
-    globalThis.__nutrixDb = db
-  } else {
-    globalThis.__nutrixDb = db
+  return createSqliteDriver(db)
+}
+
+export function getDriver(): DbDriver {
+  if (!globalThis.__nutrixDriver) globalThis.__nutrixDriver = createDriver()
+  return globalThis.__nutrixDriver
+}
+
+/** Garante driver criado + esquema/seed inicializados (uma única vez por processo). */
+export async function ensureDbReady(): Promise<DbDriver> {
+  const driver = getDriver()
+  if (!globalThis.__nutrixInit) {
+    globalThis.__nutrixInit = initializeDatabase(driver)
+      .then(() => driver)
+      .catch((err) => {
+        globalThis.__nutrixInit = undefined
+        throw err
+      })
   }
-  return db
+  return globalThis.__nutrixInit
 }
 
-/** Executa uma função dentro de uma transação SQL síncrona (sem awaits internos -> atômica no event loop). */
-export function withTransaction<T>(fn: (db: DatabaseSync) => T): T {
-  const db = getDb()
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    const result = fn(db)
-    db.exec('COMMIT')
-    return result
-  } catch (err) {
-    try {
-      db.exec('ROLLBACK')
-    } catch {}
-    throw err
-  }
+export function dbBackend(): 'sqlite' | 'turso' {
+  return getDriver().dialect
 }
 
-export function queryAll<T = Record<string, unknown>>(sql: string, ...p: unknown[]): T[] {
-  const stmt = getDb().prepare(sql)
-  return stmt.all(...params(p)) as unknown as T[]
+// ============================================================================
+// API pública (assíncrona) usada por todo o backend
+// ============================================================================
+
+/** Executa uma função dentro de uma transação (SQLite local ou libSQL remoto). */
+export async function withTransaction<T>(fn: (tx: DbExecutor) => Promise<T>): Promise<T> {
+  const driver = await ensureDbReady()
+  return driver.transaction(fn)
 }
 
-export function queryOne<T = Record<string, unknown>>(sql: string, ...p: unknown[]): T | undefined {
-  const stmt = getDb().prepare(sql)
-  return stmt.get(...params(p)) as unknown as T | undefined
+export async function queryAll<T = Record<string, unknown>>(sql: string, ...p: unknown[]): Promise<T[]> {
+  const driver = await ensureDbReady()
+  return driver.all<T>(sql, params(p))
 }
 
-export function runSql(sql: string, ...p: unknown[]): { changes: number; lastInsertRowid: number } {
-  const stmt = getDb().prepare(sql)
-  const res = stmt.run(...params(p))
-  return { changes: Number(res.changes), lastInsertRowid: Number(res.lastInsertRowid) }
+export async function queryOne<T = Record<string, unknown>>(sql: string, ...p: unknown[]): Promise<T | undefined> {
+  const driver = await ensureDbReady()
+  return driver.get<T>(sql, params(p))
+}
+
+export async function runSql(sql: string, ...p: unknown[]): Promise<{ changes: number; lastInsertRowid: number }> {
+  const driver = await ensureDbReady()
+  return driver.run(sql, params(p))
+}
+
+/** Executa SQL de múltiplos comandos (DDL) — usado apenas em inicialização/migração. */
+export async function execSql(sql: string): Promise<void> {
+  const driver = await ensureDbReady()
+  return driver.exec(sql)
 }
 
 // Fuso do aplicativo (padrão: Brasil) — helpers em src/lib/server/dates.ts.
@@ -272,11 +336,12 @@ export function mapFoodRow(r: any): any {
   }
 }
 
-export function getGlobalFoods(): any[] {
-  return queryAll(
+export async function getGlobalFoods(): Promise<any[]> {
+  const rows = await queryAll(
     `SELECT f.*, s.code as source_code, s.name as source_full_name
      FROM food_items f JOIN food_sources s ON s.id = f.source_id
      WHERE f.owner_id IS NULL
      ORDER BY f.verified DESC, f.name ASC`,
-  ).map((r: any) => mapFoodRow({ ...r, source_name: r.source_full_name }))
+  )
+  return rows.map((r: any) => mapFoodRow({ ...r, source_name: r.source_full_name }))
 }

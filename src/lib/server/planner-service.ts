@@ -1,9 +1,10 @@
-import { queryAll, queryOne, runSql, parseJson, withTransaction, todayStr } from '../db/client'
+import { queryAll, queryOne, runSql, parseJson, withTransaction, todayStr, params } from '../db/client'
 import { findFoodById, getAllVisibleFoods } from '../db/food-repo'
 import { scaleNutrients, sumNutrients } from '../nutrition/engine'
 import { generateMealPlan, type GeneratedPlanResult } from '../nutrition/meal-planner'
 import { findSubstitutions } from '../nutrition/substitutions'
 import type { AthleteInput, MealType } from '../nutrition/types'
+import { getProfile } from './profile-service'
 
 export function mapPlanRow(row: any) {
   if (!row) return null
@@ -15,10 +16,12 @@ export function mapPlanRow(row: any) {
   }
 }
 
-export function loadPlanFull(planId: number, userId: number) {
-  const planRow = queryOne(`SELECT * FROM meal_plans WHERE id = ? AND owner_id = ?`, planId, userId) as any
+export async function loadPlanFull(planId: number, userId: number) {
+  const [planRow, rawItems] = await Promise.all([
+    queryOne(`SELECT * FROM meal_plans WHERE id = ? AND owner_id = ?`, planId, userId) as Promise<any>,
+    queryAll(`SELECT * FROM meal_plan_items WHERE plan_id = ? ORDER BY day_of_week ASC, sort_order ASC, id ASC`, planId) as Promise<any[]>,
+  ])
   if (!planRow) return null
-  const rawItems = queryAll(`SELECT * FROM meal_plan_items WHERE plan_id = ? ORDER BY day_of_week ASC, sort_order ASC, id ASC`, planId) as any[]
   const items = rawItems.map((it) => ({
     ...it,
     alternatives: parseJson<any[]>(it.alternatives_json, []),
@@ -38,37 +41,48 @@ export function loadPlanFull(planId: number, userId: number) {
   })
 
   const plan = mapPlanRow(planRow)
-  return { plan, items, days, shopping: buildShoppingList(planId, userId) }
+  const shopping = await buildShoppingList(planId, userId)
+  return { plan, items, days, shopping }
 }
 
-export function buildShoppingList(planId: number, userId: number) {
-  const plan = queryOne(`SELECT id, scope FROM meal_plans WHERE id = ? AND owner_id = ?`, planId, userId) as any
+export async function buildShoppingList(planId: number, userId: number) {
+  const plan = (await queryOne(`SELECT id, scope FROM meal_plans WHERE id = ? AND owner_id = ?`, planId, userId)) as any
   if (!plan) return []
-  const rows = queryAll(
-    `SELECT mpi.food_id, mpi.food_name, SUM(mpi.quantity_g) as total_g
-     FROM meal_plan_items mpi
-     WHERE mpi.plan_id = ? AND mpi.food_id IS NOT NULL
-     GROUP BY mpi.food_id
-     ORDER BY mpi.food_name ASC`,
-    planId,
-  ) as any[]
-
-  const checks = queryAll(`SELECT item_key, checked FROM shopping_checks WHERE owner_id = ? AND plan_id = ?`, userId, planId) as any[]
+  const [rows, checks] = await Promise.all([
+    queryAll(
+      `SELECT mpi.food_id, mpi.food_name, SUM(mpi.quantity_g) as total_g
+       FROM meal_plan_items mpi
+       WHERE mpi.plan_id = ? AND mpi.food_id IS NOT NULL
+       GROUP BY mpi.food_id
+       ORDER BY mpi.food_name ASC`,
+      planId,
+    ) as Promise<any[]>,
+    queryAll(`SELECT item_key, checked FROM shopping_checks WHERE owner_id = ? AND plan_id = ?`, userId, planId) as Promise<any[]>,
+  ])
   const checkMap = new Map(checks.map((c) => [c.item_key, Boolean(c.checked)]))
 
+  // Metadados dos alimentos em uma única consulta (evita N+1)
+  const foodIds = rows.map((r) => Number(r.food_id))
+  const foodMap = new Map<number, any>()
+  if (foodIds.length) {
+    const placeholders = foodIds.map(() => '?').join(', ')
+    const foods = (await queryAll(
+      `SELECT f.id, f.category, f.unit_weight_g, f.prep_state, f.serving_size_g, s.code as source_code
+       FROM food_items f JOIN food_sources s ON s.id = f.source_id WHERE f.id IN (${placeholders})`,
+      ...foodIds,
+    )) as any[]
+    for (const f of foods) foodMap.set(Number(f.id), f)
+  }
+
   const groups: Record<string, any[]> = {}
+  const catLabels: Record<string, string> = {
+    meats: 'Carnes', poultry: 'Frangos e aves', fish: 'Peixes', seafood: 'Frutos do mar', fruits: 'Frutas',
+    vegetables: 'Vegetais', grains: 'Cereais, tubérculos e pães', legumes: 'Leguminosas', dairy: 'Laticínios',
+    eggs: 'Ovos', nuts: 'Oleaginosas', seeds: 'Sementes', beverages: 'Bebidas', oils_fats: 'Óleos e gorduras', other: 'Outros',
+  }
   for (const r of rows) {
-    const foodRow = queryOne(
-      `SELECT f.category, f.unit_weight_g, f.prep_state, f.serving_size_g, s.code as source_code
-       FROM food_items f JOIN food_sources s ON s.id = f.source_id WHERE f.id = ?`,
-      r.food_id,
-    ) as any
+    const foodRow = foodMap.get(Number(r.food_id))
     const category = foodRow?.category || 'other'
-    const catLabels: Record<string, string> = {
-      meats: 'Carnes', poultry: 'Frangos e aves', fish: 'Peixes', seafood: 'Frutos do mar', fruits: 'Frutas',
-      vegetables: 'Vegetais', grains: 'Cereais, tubérculos e pães', legumes: 'Leguminosas', dairy: 'Laticínios',
-      eggs: 'Ovos', nuts: 'Oleaginosas', seeds: 'Sementes', beverages: 'Bebidas', oils_fats: 'Óleos e gorduras', other: 'Outros',
-    }
     const totalG = Number(r.total_g)
     let purchaseQty = `${(totalG / 1000).toFixed(2)} kg`
     let purchaseUnit = 'kg'
@@ -103,8 +117,8 @@ export function buildShoppingList(planId: number, userId: number) {
     .map(([categoryLabel, items]) => ({ categoryLabel, items }))
 }
 
-export function executeGeneratePlan(userId: number, athleteInput: AthleteInput, nutrition: ReturnType<typeof import('../nutrition/engine').calculateNutrition>, scope: 'daily' | 'weekly', name?: string, startDate?: string, seed?: number) {
-  const catalog = getAllVisibleFoods(userId)
+export async function executeGeneratePlan(userId: number, athleteInput: AthleteInput, nutrition: ReturnType<typeof import('../nutrition/engine').calculateNutrition>, scope: 'daily' | 'weekly', name?: string, startDate?: string, seed?: number) {
+  const catalog = await getAllVisibleFoods(userId)
   const generated: GeneratedPlanResult = generateMealPlan({
     scope,
     nutrition,
@@ -129,14 +143,12 @@ export function executeGeneratePlan(userId: number, athleteInput: AthleteInput, 
   const objLabel = OBJECTIVES.find((o) => o.value === athleteInput.objective)?.label || athleteInput.objective
   const planName = name?.trim() || (scope === 'weekly' ? 'Planejamento Semanal' : 'Dieta Diária') + ` · ${objLabel}`
 
-  const planId = withTransaction((db) => {
-    db.prepare(`UPDATE meal_plans SET is_active = 0 WHERE owner_id = ? AND is_active = 1`).run(userId)
-    const p = db
-      .prepare(
-        `INSERT INTO meal_plans (owner_id, name, scope, start_date, objective, target_calories, target_protein_g, target_carbs_g, target_fat_g, meals_config_json, days_summary_json, generation_meta_json, is_active)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-      )
-      .run(
+  const planId = await withTransaction(async (tx) => {
+    await tx.run(`UPDATE meal_plans SET is_active = 0 WHERE owner_id = ? AND is_active = 1`, params([userId]))
+    const p = await tx.run(
+      `INSERT INTO meal_plans (owner_id, name, scope, start_date, objective, target_calories, target_protein_g, target_carbs_g, target_fat_g, meals_config_json, days_summary_json, generation_meta_json, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      params([
         userId,
         planName.slice(0, 120),
         scope,
@@ -149,48 +161,34 @@ export function executeGeneratePlan(userId: number, athleteInput: AthleteInput, 
         JSON.stringify(nutrition.mealDistribution),
         JSON.stringify(generated.daysSummary),
         JSON.stringify({ notes: generated.notes, engine: 'deterministic-v1', seed: seed ?? null }),
-      )
-    const id = Number(p.lastInsertRowid)
-    const ins = db.prepare(
-      `INSERT INTO meal_plan_items (plan_id, day_of_week, meal_type, meal_label, food_id, food_name, prep_state, quantity_g, calories, protein_g, carbs_g, fat_g, fiber_g, sort_order, alternatives_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ]),
     )
-    generated.items.forEach((it, idx) => {
-      ins.run(
-        id,
-        it.dayOfWeek,
-        it.mealType,
-        it.mealLabel,
-        it.foodId,
-        it.foodName,
-        it.prepState,
-        it.quantityG,
-        it.calories,
-        it.proteinG,
-        it.carbsG,
-        it.fatG,
-        it.fiberG,
-        idx,
-        JSON.stringify(it.alternatives),
+    const id = Number(p.lastInsertRowid)
+    for (let idx = 0; idx < generated.items.length; idx++) {
+      const it = generated.items[idx]
+      await tx.run(
+        `INSERT INTO meal_plan_items (plan_id, day_of_week, meal_type, meal_label, food_id, food_name, prep_state, quantity_g, calories, protein_g, carbs_g, fat_g, fiber_g, sort_order, alternatives_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        params([id, it.dayOfWeek, it.mealType, it.mealLabel, it.foodId, it.foodName, it.prepState, it.quantityG, it.calories, it.proteinG, it.carbsG, it.fatG, it.fiberG, idx, JSON.stringify(it.alternatives)]),
       )
-    })
+    }
     return id
   })
 
   void runSql
-  return { planId, ...loadPlanFull(planId, userId)!, generationNotes: generated.notes }
+  const full = await loadPlanFull(planId, userId)
+  return { planId, ...full!, generationNotes: generated.notes }
 }
 
-export function computeSubstitutionsForItem(userId: number, planId: number, itemId: number) {
-  const plan = queryOne(`SELECT * FROM meal_plans WHERE id = ? AND owner_id = ?`, planId, userId) as any
+export async function computeSubstitutionsForItem(userId: number, planId: number, itemId: number) {
+  const plan = (await queryOne(`SELECT * FROM meal_plans WHERE id = ? AND owner_id = ?`, planId, userId)) as any
   if (!plan) return null
-  const item = queryOne(`SELECT * FROM meal_plan_items WHERE id = ? AND plan_id = ?`, itemId, planId) as any
+  const item = (await queryOne(`SELECT * FROM meal_plan_items WHERE id = ? AND plan_id = ?`, itemId, planId)) as any
   if (!item) return null
-  const target = item.food_id ? findFoodById(item.food_id, userId) : null
+  const target = item.food_id ? await findFoodById(item.food_id, userId) : null
   if (!target) return { item, alternatives: [], message: 'Item sem alimento-base na base de dados.' }
 
-  const { getProfile } = requireProfileService()
-  const profile = getProfile(userId)
+  const [profile, catalog] = await Promise.all([getProfile(userId), getAllVisibleFoods(userId)])
   const p = profile as any
   const restrictions = {
     allergies: p ? parseJson<string[]>(p.allergies_json, []) : [],
@@ -201,17 +199,11 @@ export function computeSubstitutionsForItem(userId: number, planId: number, item
     budgetLevel: p?.budget_level || 'medium',
   }
 
-  const catalog = getAllVisibleFoods(userId)
   const alternatives = findSubstitutions(target, Number(item.quantity_g), catalog, restrictions, 6)
   return { item, target, alternatives, restrictions }
 }
 
-function requireProfileService() {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  return require('./profile-service') as typeof import('./profile-service')
-}
-
-export function buildItemNutrientsForFood(food: NonNullable<ReturnType<typeof findFoodById>>, grams: number) {
+export function buildItemNutrientsForFood(food: NonNullable<Awaited<ReturnType<typeof findFoodById>>>, grams: number) {
   const n = scaleNutrients(food, grams)
   return {
     calories: n.calories,

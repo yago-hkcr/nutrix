@@ -346,9 +346,9 @@ export async function searchUsdaFoods(query: string, options?: { pageSize?: numb
   const cacheKey = `usda:search:v2:${normalizeText(translated)}:${pageSize}:${dataTypes.join(',')}`
 
   if (!options?.forceRefresh) {
-    const cached = getCached<{ items: any[]; totalHits: number }>(cacheKey)
+    const cached = await getCached<{ items: any[]; totalHits: number }>(cacheKey)
     if (cached) {
-      const items = cached.items.map((id) => findFoodById(id, 0)).filter(Boolean) as FoodItem[]
+      const items = (await Promise.all(cached.items.map((id) => findFoodById(id, 0)))).filter(Boolean) as FoodItem[]
       if (items.length) {
         return { items, totalHits: cached.totalHits, translatedQuery: translated, fromCache: true }
       }
@@ -366,7 +366,7 @@ export async function searchUsdaFoods(query: string, options?: { pageSize?: numb
     }, 2)
 
     if (res.status === 429) {
-      logSync({ source: 'USDA', operation: 'search', query, status: 'rate_limited', errorMessage: 'HTTP 429 DEMO_KEY rate limit', durationMs: Date.now() - started })
+      await logSync({ source: 'USDA', operation: 'search', query, status: 'rate_limited', errorMessage: 'HTTP 429 DEMO_KEY rate limit', durationMs: Date.now() - started })
       throw new IntegrationError(
         'Limite de requisições da USDA (429) atingido para a chave DEMO_KEY pública. Os resultados já em cache continuam disponíveis. Para 1.000 req/h gratuitas, gere sua chave em https://fdc.nal.usda.gov/api-key-signup.html e configure USDA_API_KEY no arquivo .env.local.',
         429,
@@ -374,7 +374,7 @@ export async function searchUsdaFoods(query: string, options?: { pageSize?: numb
       )
     }
     if (!res.ok) {
-      logSync({ source: 'USDA', operation: 'search', query, status: 'error', errorMessage: `HTTP ${res.status}`, durationMs: Date.now() - started })
+      await logSync({ source: 'USDA', operation: 'search', query, status: 'error', errorMessage: `HTTP ${res.status}`, durationMs: Date.now() - started })
       throw new IntegrationError(`A API da USDA retornou erro HTTP ${res.status}. Tente novamente em instantes.`, 502, 'USDA_UPSTREAM_ERROR')
     }
 
@@ -385,14 +385,14 @@ export async function searchUsdaFoods(query: string, options?: { pageSize?: numb
       if (!f.fdcId || !f.description) continue
       const mapped = mapUsdaFoodToPayload(f)
       if (mapped.payload.calories_100g === null) continue
-      const { id } = upsertFoodRecord(mapped.payload)
+      const { id } = await upsertFoodRecord(mapped.payload)
       ids.push(id)
     }
 
-    logSync({ source: 'USDA', operation: 'search', query: `${query} -> ${translated}`, status: 'ok', itemsSynced: ids.length, durationMs: Date.now() - started })
-    setCache(cacheKey, { items: ids, totalHits: json.totalHits || ids.length }, 24 * 3600)
+    await logSync({ source: 'USDA', operation: 'search', query: `${query} -> ${translated}`, status: 'ok', itemsSynced: ids.length, durationMs: Date.now() - started })
+    await setCache(cacheKey, { items: ids, totalHits: json.totalHits || ids.length }, 24 * 3600)
 
-    const items = ids.map((id) => findFoodById(id, 0)).filter(Boolean) as FoodItem[]
+    const items = (await Promise.all(ids.map((id) => findFoodById(id, 0)))).filter(Boolean) as FoodItem[]
     // Ordenar genéricos Foundation/SR antes de Branded
     items.sort((a, b) => {
       const ra = String(a.reference_label || '').includes('Branded') ? 1 : 0
@@ -402,7 +402,7 @@ export async function searchUsdaFoods(query: string, options?: { pageSize?: numb
     return { items, totalHits: json.totalHits || items.length, translatedQuery: translated, fromCache: false }
   } catch (err) {
     if (!(err instanceof IntegrationError)) {
-      logSync({ source: 'USDA', operation: 'search', query, status: 'error', errorMessage: String(err).slice(0, 200), durationMs: Date.now() - started })
+      await logSync({ source: 'USDA', operation: 'search', query, status: 'error', errorMessage: String(err).slice(0, 200), durationMs: Date.now() - started })
       throw new IntegrationError('Não foi possível consultar a USDA FoodData Central agora. Use a busca local ou Open Food Facts.', 502, 'USDA_NETWORK_ERROR')
     }
     throw err

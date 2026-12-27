@@ -36,11 +36,11 @@ export function parseCookies(header: string | null): Record<string, string> {
   return out
 }
 
-export function createSession(userId: number, ip?: string, userAgent?: string): { token: string; expiresAt: Date } {
+export async function createSession(userId: number, ip?: string, userAgent?: string): Promise<{ token: string; expiresAt: Date }> {
   const token = crypto.randomBytes(32).toString('base64url')
   const tokenHash = sha256(token)
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000)
-  runSql(
+  await runSql(
     `INSERT INTO auth_sessions (user_id, token_hash, expires_at, ip, user_agent) VALUES (?, ?, ?, ?, ?)`,
     userId,
     tokenHash,
@@ -65,11 +65,11 @@ export function sessionCookieOptions(req: Request, token: string, expiresAt: Dat
   }
 }
 
-export function getSessionUser(req: Request): SessionUser | null {
+export async function getSessionUser(req: Request): Promise<SessionUser | null> {
   const token = parseCookies(req.headers.get('cookie'))[SESSION_COOKIE]
   if (!token || token.length < 20) return null
   const tokenHash = sha256(token)
-  const row = queryOne<SessionUser & { expires_at: string }>(
+  const row = await queryOne<SessionUser & { expires_at: string }>(
     `SELECT u.id, u.name, u.email, u.role, u.status, u.locale, u.created_at, s.expires_at
      FROM auth_sessions s
      JOIN users u ON u.id = s.user_id
@@ -78,7 +78,7 @@ export function getSessionUser(req: Request): SessionUser | null {
   )
   if (!row) return null
   if (new Date(row.expires_at).getTime() < Date.now()) {
-    runSql(`DELETE FROM auth_sessions WHERE token_hash = ?`, tokenHash)
+    await runSql(`DELETE FROM auth_sessions WHERE token_hash = ?`, tokenHash)
     return null
   }
   const { expires_at: _exp, ...user } = row
@@ -86,17 +86,19 @@ export function getSessionUser(req: Request): SessionUser | null {
   return user
 }
 
-export function destroySession(req: Request) {
+export async function destroySession(req: Request): Promise<void> {
   const token = parseCookies(req.headers.get('cookie'))[SESSION_COOKIE]
-  if (token) runSql(`DELETE FROM auth_sessions WHERE token_hash = ?`, sha256(token))
+  if (token) await runSql(`DELETE FROM auth_sessions WHERE token_hash = ?`, sha256(token))
 }
 
 export function clearCookieOptions() {
   return { name: SESSION_COOKIE, value: '', httpOnly: true, sameSite: 'lax' as const, path: '/', maxAge: 0 }
 }
 
-export function requireUser(req: Request): { user: SessionUser; response?: undefined } | { user?: undefined; response: NextResponse } {
-  const user = getSessionUser(req)
+export async function requireUser(
+  req: Request,
+): Promise<{ user: SessionUser; response?: undefined } | { user?: undefined; response: NextResponse }> {
+  const user = await getSessionUser(req)
   if (!user) {
     return {
       response: NextResponse.json(
@@ -108,10 +110,10 @@ export function requireUser(req: Request): { user: SessionUser; response?: undef
   return { user }
 }
 
-export function requireAdmin(
+export async function requireAdmin(
   req: Request,
-): { user: SessionUser; response?: undefined } | { user?: undefined; response: NextResponse } {
-  const auth = requireUser(req)
+): Promise<{ user: SessionUser; response?: undefined } | { user?: undefined; response: NextResponse }> {
+  const auth = await requireUser(req)
   if (auth.response) return auth
   if (auth.user.role !== 'admin') {
     return {

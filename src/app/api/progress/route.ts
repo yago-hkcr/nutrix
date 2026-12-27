@@ -13,16 +13,16 @@ function daysAgoStr(n: number): string {
 }
 
 export async function GET(req: Request) {
-  const auth = guardApi(req)
+  const auth = await guardApi(req)
   if (auth.response) return auth.response
   const uid = auth.user.id
   const today = todayStr()
   const start14 = daysAgoStr(13)
 
-  const profile = getProfile(uid)
-  const goal = getCurrentGoal(uid)
+  const profile = await getProfile(uid)
+  const goal = await getCurrentGoal(uid)
 
-  const measurements = queryAll(
+  const measurements = await queryAll(
     `SELECT * FROM body_measurements WHERE user_id = ? ORDER BY measured_at ASC, id ASC LIMIT 300`,
     uid,
   ) as any[]
@@ -32,7 +32,7 @@ export async function GET(req: Request) {
   const currentWeight = profile?.weight_kg ?? measurements.filter((m) => m.weight_kg != null).slice(-1)[0]?.weight_kg ?? null
   const targetWeight = profile?.target_weight_kg ?? null
 
-  const dailyRows = queryAll(
+  const dailyRows = await queryAll(
     `SELECT d.entry_date as date,
             COALESCE(SUM(i.calories), 0) as calories,
             COALESCE(SUM(i.protein_g), 0) as protein,
@@ -50,7 +50,7 @@ export async function GET(req: Request) {
     today,
   ) as any[]
 
-  const waterRows = queryAll(
+  const waterRows = await queryAll(
     `SELECT log_date as date, COALESCE(SUM(amount_ml), 0) as ml FROM hydration_logs WHERE owner_id = ? AND log_date BETWEEN ? AND ? GROUP BY log_date`,
     uid,
     start14,
@@ -93,15 +93,15 @@ export async function GET(req: Request) {
   const todayNoon = new Date(`${today}T12:00:00Z`)
   const mondayOffset = (todayNoon.getUTCDay() + 6) % 7
   const mondayStr = daysAgoStr(mondayOffset)
-  const trainingsWeek = queryAll(
+  const trainingsWeek = await queryAll(
     `SELECT * FROM training_sessions WHERE owner_id = ? AND session_date >= ? ORDER BY session_date DESC`,
     uid,
     mondayStr,
   )
-  const trainingsRecent = queryAll(`SELECT * FROM training_sessions WHERE owner_id = ? ORDER BY session_date DESC, id DESC LIMIT 20`, uid)
+  const trainingsRecent = await queryAll(`SELECT * FROM training_sessions WHERE owner_id = ? ORDER BY session_date DESC, id DESC LIMIT 20`, uid)
 
-  const todayDiary = loadDiaryByDate(uid, today)
-  const activePlan = queryOne(`SELECT id, name, scope, objective, target_calories FROM meal_plans WHERE owner_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1`, uid)
+  const todayDiary = await loadDiaryByDate(uid, today)
+  const activePlan = await queryOne(`SELECT id, name, scope, objective, target_calories FROM meal_plans WHERE owner_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1`, uid)
 
   return jsonOk({
     profile: profileToPublic(profile),

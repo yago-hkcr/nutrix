@@ -7,27 +7,27 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request) {
-  const auth = guardApi(req)
+  const auth = await guardApi(req)
   if (auth.response) return auth.response
-  const profile = getProfile(auth.user.id)
-  const goal = getCurrentGoal(auth.user.id)
+  const profile = await getProfile(auth.user.id)
+  const goal = await getCurrentGoal(auth.user.id)
   return jsonOk({ profile: profileToPublic(profile), currentGoal: goal })
 }
 
 export async function PUT(req: Request) {
   try {
-    const auth = guardApi(req)
+    const auth = await guardApi(req)
     if (auth.response) return auth.response
     const body = await readJsonBody(req, 128 * 1024)
 
     // Campos seguros editáveis diretamente sem recalcular dieta (idioma, país, unidades, meta de peso desejada)
     if (body.locale !== undefined) {
       const loc = body.locale === 'en' ? 'en' : 'pt-BR'
-      runSql(`UPDATE users SET locale = ?, updated_at = datetime('now') WHERE id = ?`, loc, auth.user.id)
+      await runSql(`UPDATE users SET locale = ?, updated_at = datetime('now') WHERE id = ?`, loc, auth.user.id)
     }
-    const profile = getProfile(auth.user.id)
+    const profile = await getProfile(auth.user.id)
     if (profile && (body.targetWeightKg !== undefined || body.unitSystem !== undefined || body.country !== undefined || body.monthlyBudgetBrl !== undefined || body.climate !== undefined || body.budgetLevel !== undefined)) {
-      runSql(
+      await runSql(
         `UPDATE athlete_profiles SET
           target_weight_kg = COALESCE(?, target_weight_kg),
           unit_system = COALESCE(?, unit_system),
@@ -47,8 +47,8 @@ export async function PUT(req: Request) {
       )
     }
 
-    const updatedProfile = getProfile(auth.user.id)
-    return jsonOk({ profile: profileToPublic(updatedProfile), currentGoal: getCurrentGoal(auth.user.id) })
+    const updatedProfile = await getProfile(auth.user.id)
+    return jsonOk({ profile: profileToPublic(updatedProfile), currentGoal: await getCurrentGoal(auth.user.id) })
   } catch (err) {
     return handleRouteError(err)
   }

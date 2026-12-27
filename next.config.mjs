@@ -2,6 +2,8 @@
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Driver remoto do Turso/libSQL usa módulo nativo — não deve ser empacotado pelo webpack
+  serverExternalPackages: ['@libsql/client', 'libsql'],
   eslint: {
     ignoreDuringBuilds: true,
   },

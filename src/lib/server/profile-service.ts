@@ -1,5 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite'
-import { queryOne, runSql, parseJson, todayStr, withTransaction, params } from '../db/client'
+import { queryOne, runSql, parseJson, todayStr, withTransaction, params, type DbExecutor } from '../db/client'
 import { calculateNutrition } from '../nutrition/engine'
 import type { ActivityLevel, AthleteInput, Climate, Intensity, MealType, Objective, Sex } from '../nutrition/types'
 
@@ -43,8 +42,8 @@ export interface ProfileRow {
   updated_at: string
 }
 
-export function getProfile(userId: number): ProfileRow | null {
-  return queryOne<ProfileRow>(`SELECT * FROM athlete_profiles WHERE user_id = ?`, userId) ?? null
+export async function getProfile(userId: number): Promise<ProfileRow | null> {
+  return (await queryOne<ProfileRow>(`SELECT * FROM athlete_profiles WHERE user_id = ?`, userId)) ?? null
 }
 
 export function profileRowToAthleteInput(row: ProfileRow): AthleteInput {
@@ -126,21 +125,19 @@ export function profileToPublic(row: ProfileRow | null) {
   }
 }
 
-export function upsertGoalFromNutrition(
+export async function upsertGoalFromNutrition(
   userId: number,
   nutrition: ReturnType<typeof calculateNutrition>,
   objective: string,
   reason: string,
-) {
-  return withTransaction((db) => {
-    db.prepare(`UPDATE nutrition_goals SET is_current = 0 WHERE owner_id = ? AND is_current = 1`).run(userId)
-    const res = db
-      .prepare(
-        `INSERT INTO nutrition_goals
+): Promise<number> {
+  return withTransaction(async (tx) => {
+    await tx.run(`UPDATE nutrition_goals SET is_current = 0 WHERE owner_id = ? AND is_current = 1`, params([userId]))
+    const res = await tx.run(
+      `INSERT INTO nutrition_goals
         (owner_id, objective, calories_kcal, protein_g, carbs_g, fat_g, fiber_g, water_ml, bmr_kcal, tdee_kcal, exercise_kcal, lean_mass_kg, method_bmr, method_tdee, breakdown_json, effective_from, reason, is_current)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-      )
-      .run(
+      params([
         userId,
         objective,
         nutrition.targetCalories,
@@ -158,13 +155,14 @@ export function upsertGoalFromNutrition(
         JSON.stringify(nutrition),
         todayStr(),
         reason,
-      )
+      ]),
+    )
     return Number(res.lastInsertRowid)
   })
 }
 
-export function getCurrentGoal(userId: number) {
-  const row = queryOne(`SELECT * FROM nutrition_goals WHERE owner_id = ? AND is_current = 1 ORDER BY id DESC LIMIT 1`, userId) as any
+export async function getCurrentGoal(userId: number) {
+  const row = (await queryOne(`SELECT * FROM nutrition_goals WHERE owner_id = ? AND is_current = 1 ORDER BY id DESC LIMIT 1`, userId)) as any
   if (!row) return null
   return {
     ...row,
@@ -172,7 +170,7 @@ export function getCurrentGoal(userId: number) {
   }
 }
 
-export function saveProfileAndGoal(db: DatabaseSync, userId: number, input: AthleteInput, nutrition: ReturnType<typeof calculateNutrition>, extra?: {
+export async function saveProfileAndGoal(tx: DbExecutor, userId: number, input: AthleteInput, nutrition: ReturnType<typeof calculateNutrition>, extra?: {
   country?: string
   unitSystem?: string
   monthlyBudgetBrl?: number | null
@@ -183,7 +181,7 @@ export function saveProfileAndGoal(db: DatabaseSync, userId: number, input: Athl
 }) {
   const p = (v: unknown): string | null => (v === undefined || v === null || v === '' ? null : String(v))
   const numOrNull = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-  db.prepare(
+  await tx.run(
     `INSERT INTO athlete_profiles (
       user_id, full_name, age, sex, height_cm, weight_kg, country, unit_system, body_fat_pct, muscle_mass_kg, lean_mass_kg,
       circumferences_json, sport, weekly_workouts, avg_workout_duration_min, intensity, workout_times_json, experience_level,
@@ -204,8 +202,7 @@ export function saveProfileAndGoal(db: DatabaseSync, userId: number, input: Athl
       desired_meals_json=excluded.desired_meals_json, health_conditions_json=excluded.health_conditions_json,
       pregnant=excluded.pregnant, eating_disorder_history=excluded.eating_disorder_history, objective=excluded.objective,
       target_weight_kg=excluded.target_weight_kg, onboarding_completed=1, updated_at=datetime('now')`,
-  ).run(
-    ...params([
+    params([
       userId,
       p(input.fullName),
       input.age,
@@ -246,13 +243,13 @@ export function saveProfileAndGoal(db: DatabaseSync, userId: number, input: Athl
   void runSql
 }
 
-export function recordBodyMeasurementFromProfile(
+export async function recordBodyMeasurementFromProfile(
   userId: number,
   input: AthleteInput,
   circumferences?: Record<string, number>,
   measuredAt?: string,
-) {
-  runSql(
+): Promise<void> {
+  await runSql(
     `INSERT INTO body_measurements (user_id, measured_at, weight_kg, body_fat_pct, muscle_mass_kg, lean_mass_kg, neck_cm, waist_cm, hip_cm, chest_cm, arm_cm, thigh_cm, calf_cm, notes)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     userId,
@@ -270,7 +267,7 @@ export function recordBodyMeasurementFromProfile(
     circumferences?.calf ?? null,
     'Registro do perfil / onboarding',
   )
-  runSql(
+  await runSql(
     `INSERT INTO progress_history (owner_id, recorded_at, weight_kg, body_fat_pct, lean_mass_kg, waist_cm, notes)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
     userId,

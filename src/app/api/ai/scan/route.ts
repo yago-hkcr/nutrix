@@ -14,7 +14,7 @@ export const maxDuration = 120
 
 export async function POST(req: Request) {
   try {
-    const auth = guardApi(req)
+    const auth = await guardApi(req)
     if (auth.response) return auth.response
 
     const rl = rateLimit(`scan:user:${auth.user.id}`, 10, 10 * 60 * 1000)
@@ -64,7 +64,7 @@ export async function POST(req: Request) {
       return jsonError(parseErr.message || 'Não foi possível interpretar a resposta da IA.', 502, 'AI_PARSE_FAILED', { rawPreview: aiResult.text.slice(0, 300) })
     }
 
-    let catalog = getAllVisibleFoods(auth.user.id)
+    let catalog = await getAllVisibleFoods(auth.user.id)
     let matched = parsed.components.map((comp) => matchComponentToFoods(comp, catalog))
 
     // Enriquecimento real via Open Food Facts (gratuito) para itens não encontrados na base local (até 3)
@@ -98,7 +98,7 @@ export async function POST(req: Request) {
           // Falha na fonte externa não derruba a análise: o usuário pode buscar manualmente
         }
       }
-      catalog = getAllVisibleFoods(auth.user.id)
+      catalog = await getAllVisibleFoods(auth.user.id)
       // Remonta lista de candidatos completos do catálogo atual para troca manual rápida
       matched = matched.map((m, idx) => {
         const fresh = matchComponentToFoods(parsed.components[idx], catalog)

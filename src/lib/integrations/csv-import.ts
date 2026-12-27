@@ -43,7 +43,7 @@ function toNumBR(v: string | undefined): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-export function importFoodCsv(csvText: string, sourceCode: 'TACO' | 'TBCA' | 'CUSTOM', triggeredBy = 'admin') {
+export async function importFoodCsv(csvText: string, sourceCode: 'TACO' | 'TBCA' | 'CUSTOM', triggeredBy = 'admin') {
   const started = Date.now()
   if (!csvText || csvText.length > 20_000_000) {
     throw new Error('Arquivo CSV vazio ou acima do limite de 20 MB.')
@@ -105,7 +105,7 @@ export function importFoodCsv(csvText: string, sourceCode: 'TACO' | 'TBCA' | 'CU
     else prepState = 'prepared'
 
     try {
-      upsertFoodRecord({
+      await upsertFoodRecord({
         sourceCode,
         externalId: `${sourceCode}-CSV-${i}-${name.slice(0, 40)}`,
         name,
@@ -131,7 +131,7 @@ export function importFoodCsv(csvText: string, sourceCode: 'TACO' | 'TBCA' | 'CU
     }
   }
 
-  logSync({
+  await logSync({
     source: sourceCode,
     operation: 'csv_import',
     query: `Importação manual CSV (${lines.length - 1} linhas)`,

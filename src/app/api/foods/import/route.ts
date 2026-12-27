@@ -9,7 +9,7 @@ export const runtime = 'nodejs'
 /** Importação sincronizada (persistência em banco) de alimentos externos para o catálogo. */
 export async function POST(req: Request) {
   try {
-    const auth = guardApi(req)
+    const auth = await guardApi(req)
     if (auth.response) return auth.response
     const rl = rateLimit(`import:${auth.user.id}`, 15, 5 * 60 * 1000)
     if (!rl.ok) return jsonError('Muitas sincronizações externas em sequência. Aguarde alguns minutos.', 429, 'RATE_LIMITED')
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
       return jsonOk({ source: 'OFF', importedCount: r.items.length, items: r.items, fromCache: r.fromCache })
     }
   } catch (err: any) {
-    logSync({ source: 'EXTERNAL', operation: 'import', status: 'error', errorMessage: String(err?.message || err).slice(0, 200) })
+    await logSync({ source: 'EXTERNAL', operation: 'import', status: 'error', errorMessage: String(err?.message || err).slice(0, 200) })
     return jsonError(err?.message || 'Falha ao importar da fonte externa.', err?.status || 502, err?.code || 'IMPORT_ERROR')
   }
 }

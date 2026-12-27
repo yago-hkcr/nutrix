@@ -1,7 +1,7 @@
 import { guardApi } from '@/lib/server/guard'
 import { handleRouteError, jsonError, jsonOk, readJsonBody } from '@/lib/server/http'
 import { calculateNutrition, validateAthleteInput } from '@/lib/nutrition/engine'
-import { withTransaction, runSql, todayStr } from '@/lib/db/client'
+import { withTransaction, runSql, todayStr, params } from '@/lib/db/client'
 import { getProfile, profileToPublic, recordBodyMeasurementFromProfile, saveProfileAndGoal, upsertGoalFromNutrition } from '@/lib/server/profile-service'
 import type { AthleteInput, Objective, Sex } from '@/lib/nutrition/types'
 import { OBJECTIVES } from '@/lib/nutrition/types'
@@ -10,7 +10,7 @@ export const runtime = 'nodejs'
 
 export async function POST(req: Request) {
   try {
-    const auth = guardApi(req)
+    const auth = await guardApi(req)
     if (auth.response) return auth.response
     const body = await readJsonBody(req, 256 * 1024)
 
@@ -55,7 +55,7 @@ export async function POST(req: Request) {
     }
 
     const lgpdConsent = body.lgpdConsent !== false // consentimento já registrado no cadastro ou confirmado
-    const existing = getProfile(auth.user.id)
+    const existing = await getProfile(auth.user.id)
     if (!lgpdConsent && !existing?.lgpd_consent_at) {
       return jsonError('Consentimento LGPD é obrigatório para salvar dados de saúde.', 400)
     }
@@ -63,8 +63,8 @@ export async function POST(req: Request) {
     const nutrition = calculateNutrition(input)
     const circumferences = body.circumferences && typeof body.circumferences === 'object' ? body.circumferences : {}
 
-    withTransaction((db) => {
-      saveProfileAndGoal(db, auth.user.id, input, nutrition, {
+    await withTransaction(async (tx) => {
+      await saveProfileAndGoal(tx, auth.user.id, input, nutrition, {
         country: input.country,
         unitSystem: input.unitSystem,
         monthlyBudgetBrl: body.monthlyBudgetBrl ? Number(body.monthlyBudgetBrl) : null,
@@ -75,39 +75,40 @@ export async function POST(req: Request) {
       })
       // Cria/atualiza snapshot da avaliação corporal atual (somente valores informados — nada inventado)
       const measuredAt = todayStr()
-      db.prepare(`DELETE FROM body_measurements WHERE user_id = ? AND measured_at = ? AND notes LIKE 'Onboarding%'`).run(auth.user.id, measuredAt)
-      db.prepare(
+      await tx.run(`DELETE FROM body_measurements WHERE user_id = ? AND measured_at = ? AND notes LIKE 'Onboarding%'`, params([auth.user.id, measuredAt]))
+      await tx.run(
         `INSERT INTO body_measurements (user_id, measured_at, weight_kg, body_fat_pct, muscle_mass_kg, lean_mass_kg, neck_cm, waist_cm, hip_cm, chest_cm, arm_cm, thigh_cm, calf_cm, notes)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Onboarding — avaliação inicial')`,
-      ).run(
-        auth.user.id,
-        measuredAt,
-        input.weightKg,
-        input.bodyFatPct ?? null,
-        input.muscleMassKg ?? null,
-        input.leanMassKg ?? null,
-        circumferences.neck ?? null,
-        circumferences.waist ?? null,
-        circumferences.hip ?? null,
-        circumferences.chest ?? null,
-        circumferences.arm ?? null,
-        circumferences.thigh ?? null,
-        circumferences.calf ?? null,
+        params([
+          auth.user.id,
+          measuredAt,
+          input.weightKg,
+          input.bodyFatPct ?? null,
+          input.muscleMassKg ?? null,
+          input.leanMassKg ?? null,
+          circumferences.neck ?? null,
+          circumferences.waist ?? null,
+          circumferences.hip ?? null,
+          circumferences.chest ?? null,
+          circumferences.arm ?? null,
+          circumferences.thigh ?? null,
+          circumferences.calf ?? null,
+        ]),
       )
     })
 
-    const goalId = upsertGoalFromNutrition(auth.user.id, nutrition, input.objective, 'Cálculo de metas a partir do perfil do atleta')
-    recordBodyMeasurementFromProfileProgressOnly(auth.user.id, input, circumferences)
+    const goalId = await upsertGoalFromNutrition(auth.user.id, nutrition, input.objective, 'Cálculo de metas a partir do perfil do atleta')
+    await recordBodyMeasurementFromProfileProgressOnly(auth.user.id, input, circumferences)
 
-    const profile = getProfile(auth.user.id)
+    const profile = await getProfile(auth.user.id)
     return jsonOk({ profile: profileToPublic(profile), goalId, nutrition })
   } catch (err) {
     return handleRouteError(err)
   }
 }
 
-function recordBodyMeasurementFromProfileProgressOnly(userId: number, input: AthleteInput, circ: Record<string, number>) {
-  runSql(
+async function recordBodyMeasurementFromProfileProgressOnly(userId: number, input: AthleteInput, circ: Record<string, number>): Promise<void> {
+  await runSql(
     `INSERT INTO progress_history (owner_id, recorded_at, weight_kg, body_fat_pct, lean_mass_kg, waist_cm, notes)
      VALUES (?, ?, ?, ?, ?, ?, 'Snapshot atualizado do perfil')`,
     userId,

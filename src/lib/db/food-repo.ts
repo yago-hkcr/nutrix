@@ -36,23 +36,25 @@ export interface ExternalFoodPayload {
   extraNutrients?: { code: string; name: string; amount: number; unit: string }[]
 }
 
-export function getSourceId(code: string): number {
-  const r = queryOne<{ id: number }>(`SELECT id FROM food_sources WHERE code = ?`, code)
+export async function getSourceId(code: string): Promise<number> {
+  const r = await queryOne<{ id: number }>(`SELECT id FROM food_sources WHERE code = ?`, code)
   if (!r) throw new Error(`Fonte de dados não cadastrada: ${code}`)
   return r.id
 }
 
 /** Upsert transacional com detecção de duplicidade por fonte+external_id ou código de barras. */
-export function upsertFoodRecord(payload: ExternalFoodPayload): { id: number; created: boolean; mergedDuplicate: boolean } {
-  return withTransaction((db) => {
-    const sourceId = getSourceId(payload.sourceCode)
+export async function upsertFoodRecord(payload: ExternalFoodPayload): Promise<{ id: number; created: boolean; mergedDuplicate: boolean }> {
+  return withTransaction(async (tx) => {
+    const srcRow = await tx.get<{ id: number }>(`SELECT id FROM food_sources WHERE code = ?`, params([payload.sourceCode]))
+    if (!srcRow) throw new Error(`Fonte de dados não cadastrada: ${payload.sourceCode}`)
+    const sourceId = Number(srcRow.id)
     const barcodeClean = payload.barcode ? String(payload.barcode).replace(/\D/g, '') : null
 
     // 1. Duplicidade por código de barras em food_barcodes
     if (barcodeClean && barcodeClean.length >= 6 && payload.sourceCode !== 'CUSTOM') {
-      const byBarcode = queryOne<{ food_id: number }>(`SELECT food_id FROM food_barcodes WHERE barcode = ?`, barcodeClean)
+      const byBarcode = await tx.get<{ food_id: number }>(`SELECT food_id FROM food_barcodes WHERE barcode = ?`, params([barcodeClean]))
       if (byBarcode) {
-        return { id: byBarcode.food_id, created: false, mergedDuplicate: true }
+        return { id: Number(byBarcode.food_id), created: false, mergedDuplicate: true }
       }
     }
 
@@ -93,13 +95,11 @@ export function upsertFoodRecord(payload: ExternalFoodPayload): { id: number; cr
     let created = false
 
     if (payload.externalId) {
-      const existing = queryOne<{ id: number }>(
+      const existing = await tx.get<{ id: number }>(
         `SELECT id FROM food_items WHERE source_id = ? AND external_id = ? AND owner_id IS ?`,
-        sourceId,
-        String(payload.externalId),
-        payload.ownerId ?? null,
+        params([sourceId, String(payload.externalId), payload.ownerId ?? null]),
       )
-      if (existing) foodId = existing.id
+      if (existing) foodId = Number(existing.id)
     }
 
     if (foodId !== null) {
@@ -107,35 +107,38 @@ export function upsertFoodRecord(payload: ExternalFoodPayload): { id: number; cr
       const updateCols = Object.keys(rowData).filter((k) => k !== 'owner_id' && k !== 'barcode')
       const assignments = [...updateCols.map((k) => `${k} = ?`), 'barcode = COALESCE(?, barcode)', `updated_at = datetime('now')`]
       const updateVals = [...updateCols.map((k) => rowData[k]), rowData.barcode, foodId]
-      db.prepare(`UPDATE food_items SET ${assignments.join(', ')} WHERE id = ?`).run(...params(updateVals))
+      await tx.run(`UPDATE food_items SET ${assignments.join(', ')} WHERE id = ?`, params(updateVals))
     } else {
       const cols = Object.keys(rowData)
       const placeholders = cols.map(() => '?').join(', ')
       const values = cols.map((k) => rowData[k])
-      const res = db
-        .prepare(`INSERT INTO food_items (${cols.join(', ')}) VALUES (${placeholders})`)
-        .run(...params(values))
+      const res = await tx.run(`INSERT INTO food_items (${cols.join(', ')}) VALUES (${placeholders})`, params(values))
       foodId = Number(res.lastInsertRowid)
       created = true
     }
 
     if (barcodeClean && barcodeClean.length >= 6) {
-      db.prepare(`INSERT OR IGNORE INTO food_barcodes (food_id, barcode, source_id, country) VALUES (?, ?, ?, ?)`)
-        .run(...params([foodId, barcodeClean, sourceId, payload.country ?? null]))
+      await tx.run(
+        `INSERT OR IGNORE INTO food_barcodes (food_id, barcode, source_id, country) VALUES (?, ?, ?, ?)`,
+        params([foodId, barcodeClean, sourceId, payload.country ?? null]),
+      )
     }
 
     if (created && payload.portions && payload.portions.length) {
-      const insP = db.prepare(`INSERT INTO food_portions (food_id, label, weight_g, unit) VALUES (?, ?, ?, 'g')`)
       for (const p of payload.portions.slice(0, 10)) {
-        if (p.weight_g > 0 && p.weight_g < 5000) insP.run(...params([foodId, String(p.label).slice(0, 100), p.weight_g]))
+        if (p.weight_g > 0 && p.weight_g < 5000) {
+          await tx.run(`INSERT INTO food_portions (food_id, label, weight_g, unit) VALUES (?, ?, ?, 'g')`, params([foodId, String(p.label).slice(0, 100), p.weight_g]))
+        }
       }
     }
 
     if (payload.extraNutrients && payload.extraNutrients.length) {
-      db.prepare(`DELETE FROM food_nutrients WHERE food_id = ?`).run(...params([foodId]))
-      const insN = db.prepare(`INSERT INTO food_nutrients (food_id, nutrient_code, name, amount, unit, per_amount_g) VALUES (?, ?, ?, ?, ?, 100)`)
+      await tx.run(`DELETE FROM food_nutrients WHERE food_id = ?`, params([foodId]))
       for (const n of payload.extraNutrients.slice(0, 30)) {
-        insN.run(...params([foodId, n.code, n.name, n.amount, n.unit]))
+        await tx.run(
+          `INSERT INTO food_nutrients (food_id, nutrient_code, name, amount, unit, per_amount_g) VALUES (?, ?, ?, ?, ?, 100)`,
+          params([foodId, n.code, n.name, n.amount, n.unit]),
+        )
       }
     }
 
@@ -143,40 +146,41 @@ export function upsertFoodRecord(payload: ExternalFoodPayload): { id: number; cr
   })
 }
 
-export function findFoodById(id: number, userId: number): FoodItem | null {
-  const row = queryOne(
+export async function findFoodById(id: number, userId: number): Promise<FoodItem | null> {
+  const row = await queryOne(
     `SELECT f.*, s.code as source_code, s.name as source_full_name
      FROM food_items f JOIN food_sources s ON s.id = f.source_id
      WHERE f.id = ? AND (f.owner_id IS NULL OR f.owner_id = ?)`,
     id,
     userId,
   )
-  return row ? mapFoodRow({ ...row, source_name: row.source_full_name }) : null
+  return row ? mapFoodRow({ ...row, source_name: (row as any).source_full_name }) : null
 }
 
-export function getPortionsForFood(foodId: number) {
+export async function getPortionsForFood(foodId: number) {
   return queryAll(`SELECT id, label, weight_g, unit FROM food_portions WHERE food_id = ? ORDER BY weight_g ASC`, foodId)
 }
 
-export function getExtraNutrients(foodId: number) {
+export async function getExtraNutrients(foodId: number) {
   return queryAll(`SELECT nutrient_code as code, name, amount, unit FROM food_nutrients WHERE food_id = ? ORDER BY id ASC`, foodId)
 }
 
-export function getAllVisibleFoods(userId: number): FoodItem[] {
-  return queryAll(
+export async function getAllVisibleFoods(userId: number): Promise<FoodItem[]> {
+  const rows = await queryAll(
     `SELECT f.*, s.code as source_code, s.name as source_full_name
      FROM food_items f JOIN food_sources s ON s.id = f.source_id
      WHERE f.owner_id IS NULL OR f.owner_id = ?
      ORDER BY f.name ASC`,
     userId,
-  ).map((r: any) => mapFoodRow({ ...r, source_name: r.source_full_name }))
+  )
+  return rows.map((r: any) => mapFoodRow({ ...r, source_name: r.source_full_name }))
 }
 
-export function findFoodByBarcode(code: string, userId?: number): FoodItem | null {
+export async function findFoodByBarcode(code: string, userId?: number): Promise<FoodItem | null> {
   const clean = code.replace(/\D/g, '')
   const ownerClause = userId !== undefined ? '(f.owner_id IS NULL OR f.owner_id = ?)' : '(f.owner_id IS NULL)'
   const args = userId !== undefined ? [clean, clean, userId] : [clean, clean]
-  const r = queryOne(
+  const r = await queryOne(
     `SELECT f.*, s.code as source_code, s.name as source_full_name
      FROM food_items f
      JOIN food_sources s ON s.id = f.source_id
@@ -186,10 +190,10 @@ export function findFoodByBarcode(code: string, userId?: number): FoodItem | nul
      LIMIT 1`,
     ...args,
   )
-  return r ? mapFoodRow({ ...r, source_name: r.source_full_name }) : null
+  return r ? mapFoodRow({ ...r, source_name: (r as any).source_full_name }) : null
 }
 
-export function logSync(paramsIn: {
+export async function logSync(paramsIn: {
   source: string
   operation: string
   query?: string | null
@@ -199,7 +203,7 @@ export function logSync(paramsIn: {
   durationMs?: number
   triggeredBy?: string
 }) {
-  runSql(
+  await runSql(
     `INSERT INTO sync_logs (source, operation, query, status, items_synced, error_message, duration_ms, triggered_by)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     paramsIn.source,
@@ -213,15 +217,15 @@ export function logSync(paramsIn: {
   )
 }
 
-export function getCached<T>(key: string): T | null {
-  const row = queryOne<{ payload_json: string }>(`SELECT payload_json FROM api_cache WHERE cache_key = ? AND expires_at > ?`, key, new Date().toISOString())
+export async function getCached<T>(key: string): Promise<T | null> {
+  const row = await queryOne<{ payload_json: string }>(`SELECT payload_json FROM api_cache WHERE cache_key = ? AND expires_at > ?`, key, new Date().toISOString())
   if (!row) return null
   return parseJson<T | null>(row.payload_json, null)
 }
 
-export function setCache(key: string, value: unknown, ttlSeconds: number) {
+export async function setCache(key: string, value: unknown, ttlSeconds: number) {
   const expiresAt = new Date(Date.now() + ttlSeconds * 1000).toISOString()
-  runSql(
+  await runSql(
     `INSERT INTO api_cache (cache_key, payload_json, expires_at, created_at) VALUES (?, ?, ?, datetime('now'))
      ON CONFLICT(cache_key) DO UPDATE SET payload_json=excluded.payload_json, expires_at=excluded.expires_at, created_at=excluded.created_at`,
     key,

@@ -8,7 +8,7 @@ export const runtime = 'nodejs'
 export const maxDuration = 90
 
 export async function POST(req: Request) {
-  const auth = guardApi(req, { admin: true })
+  const auth = await guardApi(req, { admin: true })
   if (auth.response) return auth.response
   const body = await readJsonBody(req, 32 * 1024)
   const target = String(body.target || '')

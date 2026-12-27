@@ -8,9 +8,10 @@
 # - GEMINI_API_KEY fica com sync: false (segredo preenchido no painel da Render, nunca no repositório).
 #
 # Observação importante sobre o plano free:
-# - O disco da instância é efêmero: o banco SQLite (data/nutrix.db) é recriado do zero a cada
-#   deploy/restart e quando o serviço hiberna por inatividade (spin-down após 15 min).
-#   Para dados persistentes, anexe um Persistent Disk (recurso pago) ou migre para um banco externo.
+# - O disco da instância é efêmero: o SQLite local (data/nutrix.db) é recriado do zero a cada
+#   deploy/restart/spin-down. Para persistir os dados de graça, configure um banco Turso/libSQL:
+#   defina TURSO_DATABASE_URL e TURSO_AUTH_TOKEN abaixo (sync: false = valores só no painel da
+#   Render). Sem elas, o app continua funcionando com o SQLite local (dados efêmeros).
 services:
   - type: web
     name: nutrix
@@ -36,3 +37,9 @@ services:
         value: DEMO_KEY
       - key: SESSION_SECRET
         generateValue: true
+      # Banco gratuito e persistente (Turso/libSQL) — preencha os valores no painel da Render.
+      # Sem estas duas variáveis, o app usa SQLite local efêmero (os dados somem em deploy/spin-down).
+      - key: TURSO_DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false

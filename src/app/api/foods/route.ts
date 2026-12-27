@@ -1,7 +1,7 @@
 import { guardApi } from '@/lib/server/guard'
 import { cleanString, handleRouteError, jsonError, jsonOk, readJsonBody, toNumberOrNull } from '@/lib/server/http'
 import { findFoodById, getPortionsForFood, getExtraNutrients, upsertFoodRecord, getAllVisibleFoods, logSync } from '@/lib/db/food-repo'
-import { getDb, runSql, todayStr } from '@/lib/db/client'
+import { runSql, todayStr } from '@/lib/db/client'
 import { FOOD_CATEGORIES } from '@/lib/nutrition/types'
 import { normalizeText } from '@/lib/nutrition/food-search'
 
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic'
 
 export async function POST(req: Request) {
   try {
-    const auth = guardApi(req)
+    const auth = await guardApi(req)
     if (auth.response) return auth.response
     const body = await readJsonBody(req, 128 * 1024)
 
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
     if (!body.allowDuplicate) {
       const nq = normalizeText(name)
       const bc = body.barcode ? String(body.barcode).replace(/\D/g, '') : ''
-      const candidates = getAllVisibleFoods(auth.user.id)
+      const candidates = (await getAllVisibleFoods(auth.user.id))
         .filter((f) => {
           if (bc && f.barcode && String(f.barcode) === bc) return true
           const fn = normalizeText(f.name)
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
     const isAdmin = auth.user.role === 'admin'
     const makeGlobal = isAdmin && body.global === true
 
-    const { id } = upsertFoodRecord({
+    const { id } = await upsertFoodRecord({
       sourceCode: 'CUSTOM',
       externalId: makeGlobal ? `custom-global-${Date.now()}` : null,
       name,
@@ -80,10 +80,10 @@ export async function POST(req: Request) {
 
     // Associa owner_id para alimentos privados (upsertFoodRecord já grava owner_id no insert)
     if (!makeGlobal) {
-      runSql(`UPDATE food_items SET owner_id = ? WHERE id = ?`, auth.user.id, id)
+      await runSql(`UPDATE food_items SET owner_id = ? WHERE id = ?`, auth.user.id, id)
     }
 
-    logSync({
+    await logSync({
       source: 'CUSTOM',
       operation: 'create_custom_food',
       query: name,
@@ -91,11 +91,10 @@ export async function POST(req: Request) {
       itemsSynced: 1,
       triggeredBy: `user:${auth.user.id}`,
     })
-    void getDb
     void todayStr
 
-    const created = findFoodById(id, auth.user.id)
-    return jsonOk({ food: created, portions: getPortionsForFood(id), extraNutrients: getExtraNutrients(id) }, 201)
+    const created = await findFoodById(id, auth.user.id)
+    return jsonOk({ food: created, portions: await getPortionsForFood(id), extraNutrients: await getExtraNutrients(id) }, 201)
   } catch (err) {
     return handleRouteError(err)
   }

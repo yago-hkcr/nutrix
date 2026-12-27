@@ -233,7 +233,34 @@ O projeto inclui `render.yaml` (Blueprint) e `.node-version` (Node 22) prontos. 
 4. Quando solicitado, preencha `GEMINI_API_KEY` com sua chave gratuita do Google AI Studio (fica só no painel da Render; `sync: false` no blueprint).
 5. Após o deploy, o primeiro usuário cadastrado no site recebe o papel `admin` automaticamente.
 
-**Limitação importante do plano free da Render:** o disco é efêmero. O banco SQLite (`data/nutrix.db`) é recriado do zero a cada deploy/restart e quando o serviço hiberna por inatividade (spin-down após ~15 min sem acesso; a primeira requisição seguinte pode levar ~1 min para acordar). Para dados persistentes, anexe um Persistent Disk (recurso pago) ou migre para um banco externo gratuito. Para testar a auditoria mobile contra o site publicado: `E2E_BASE_URL=https://<seu-app>.onrender.com npm run verify:mobile`.
+**Limitação importante do plano free da Render:** o disco é efêmero. O banco SQLite (`data/nutrix.db`) é recriado do zero a cada deploy/restart e quando o serviço hiberna por inatividade (spin-down após ~15 min sem acesso; a primeira requisição seguinte pode levar ~1 min para acordar). Para dados persistentes **de graça**, use o banco Turso/libSQL descrito na seção 8.1. Para testar a auditoria mobile contra o site publicado: `E2E_BASE_URL=https://<seu-app>.onrender.com npm run verify:mobile`.
+
+---
+
+## 8.1 Banco de dados gratuito e persistente (Turso / libSQL)
+
+O NUTRIX tem **dois drivers** na mesma camada de dados (`src/lib/db/driver.ts` + `client.ts`), com API assíncrona única usada por todas as rotas:
+
+| Driver | Quando é usado | Onde os dados ficam |
+|---|---|---|
+| SQLite local (`node:sqlite`) | padrão (dev, testes, sem variáveis) | `data/nutrix.db` no disco da máquina/servidor |
+| **Turso / libSQL remoto** (`@libsql/client`) | quando `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` estão definidos | nuvem do Turso (plano free, sem cartão) |
+
+### Por que Turso
+- **Grátis e sem cartão** (plano free com espaço generoso para este app).
+- **Mesmo dialeto SQL** do SQLite: esquema, consultas, `INSERT OR IGNORE`, `ON CONFLICT`, `datetime('now')`, chaves estrangeiras em cascata — nada muda no restante do código.
+- **Persistência real** entre deploys, reinícios e spin-downs da Render.
+
+### Como ativar (5 minutos)
+1. Crie uma conta gratuita em https://turso.tech (login com GitHub).
+2. Crie um banco chamado `nutrix` no painel (ou `turso db create nutrix` pela CLI).
+3. Copie a **Database URL** (`libsql://nutrix-<seu-usuario>.turso.io`) e gere um **token** de leitura/escrita (botão *Create Token* no painel ou `turso db tokens create nutrix`).
+4. Defina as duas variáveis:
+   - local: no `.env.local` (`TURSO_DATABASE_URL=...` e `TURSO_AUTH_TOKEN=...`)
+   - Render: **Environment → Add Environment Variable** com os mesmos nomes (o `render.yaml` já as declara com `sync: false`).
+5. Reinicie/deploy. No primeiro acesso ao banco vazio o NUTRIX cria sozinho as **26 tabelas**, as 5 fontes de dados e sincroniza o **catálogo verificado TACO/USDA** em lote (idempotente). O `/api/health` continua respondendo `database: connected`.
+
+> **Sem** as variáveis, o app continua funcionando normalmente com o SQLite local — só que na Render os dados continuam efêmeros. Em desenvolvimento local nada precisa mudar.
 
 ---
 

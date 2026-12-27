@@ -186,7 +186,12 @@ npm run verify:mobile
 # (landing → modal de cadastro → bloqueio sem LGPD → onboarding → dashboard → logout → login pelo modal → modal mobile)
 npm run verify:ui
 
-# 6. Auditoria visual (capturas de tela de todas as páginas em desktop e mobile, com dados reais)
+# 6. Regressão funcional no navegador — 18 verificações
+# (diário com seletor de alimento aninhado em camadas corretas, gerar plano, receitas com ingredientes,
+#  lista de compras, peso, água, treino, busca de alimentos com detalhes e salvar perfil)
+npm run verify:flows
+
+# 7. Auditoria visual (capturas de tela de todas as páginas em desktop e mobile, com dados reais)
 npm run audit:visual
 ```
 
@@ -196,6 +201,7 @@ npm run audit:visual
 - **Landing profissional:** navbar fixa em vidro, hero com prévia real do produto, faixa de fontes, bento de 7 recursos, como funciona em 3 passos, bloco de ciência, segurança/LGPD, FAQ expansível, CTA final, rodapé e **modal de autenticação** (cadastro/login) com foco em acessibilidade.
 - **Tokens:** fundo `#060809` com halos radiais discretos, superfícies em camadas, bordas de 7% de branco, acento `#D6FF3F`, raio de cartão 18 px, sombras internas de 1 px, grade técnica no hero, grão sutil e respeito a `prefers-reduced-motion`.
 - **Componentes:** `Button` (primário em gradiente com brilho), `Card` interativo, `Badge`, `Input`, `Modal` (folha no mobile, escala no desktop), `StatCard`, `EmptyState`, `Toast` com barra de acento e `RingProgress` (anel SVG do resumo diário).
+- **Camadas de modal:** `Modal` é renderizado em portal no `body` e usa uma pilha global — cada modal aberto sobe uma camada acima do anterior, então seletores aninhados (ex.: "Buscar e adicionar alimento" dentro de "Registrar refeição", ou ingrediente dentro de "Criar receita") aparecem sempre na frente, e `Esc` fecha apenas o modal do topo.
 - **App shell:** sidebar com indicador ativo luminoso e cartão de perfil, topbar em vidro com breadcrumb, barra inferior mobile com botão central de scanner em destaque.
 
 Cobertura dos testes unitários: Mifflin-St Jeor, Cunningham, TDEE sem dupla contagem, 8 objetivos, pisos calóricos, proteção de menores/gestantes/TA, RED-S (baixa disponibilidade energética), hidratação contextual, distribuição por refeição, conversões de unidades, substituições com alérgenos, gerador vegano/semanal, cálculo de receitas, parser JSON do Scanner, matching com banco real, critério anti-falso-positivo no enriquecimento externo (Open Food Facts), itens TACO de pratos brasileiros (ovo frito, bife grelhado, chips, palito, azeitonas, rúcula, mozarela, couve refogada, milho verde), tolerância a erros e sinônimos (`aipim` → `mandioca`), separação cru/cozido, magic bytes de imagem e hash scrypt.

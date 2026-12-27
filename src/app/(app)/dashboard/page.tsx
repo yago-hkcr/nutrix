@@ -109,7 +109,7 @@ export default function DashboardPage() {
           <div className="flex justify-center sm:justify-start">
             <RingProgress value={kpis.caloriesConsumedToday} max={kcalTarget || 1} size={156} stroke={13}>
               <span className="font-mono-num text-[26px] font-semibold text-white leading-none tracking-tight">{formatNum(kpis.caloriesConsumedToday)}</span>
-              <span className="text-[10px] uppercase tracking-[0.16em] text-nx-dim mt-1.5">de {formatNum(kcalTarget)} kcal</span>
+              <span className="text-[10px] text-nx-dim mt-1.5 whitespace-nowrap">de {formatNum(kcalTarget)} kcal</span>
             </RingProgress>
           </div>
           <div className="min-w-0">

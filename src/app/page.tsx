@@ -275,7 +275,7 @@ export default function LandingPage() {
                   <div className="flex items-center gap-4 sm:gap-5 rounded-2xl border border-white/[0.06] bg-gradient-to-br from-white/[0.045] to-transparent p-4">
                     <RingProgress value={2840} max={3498} size={104} stroke={10}>
                       <span className="font-mono-num text-lg font-semibold text-white leading-none">2.840</span>
-                      <span className="text-[9px] uppercase tracking-[0.14em] text-nx-dim mt-1">de 3.498 kcal</span>
+                      <span className="text-[9px] text-nx-dim mt-1 whitespace-nowrap">de 3.498 kcal</span>
                     </RingProgress>
                     <div className="min-w-0 flex-1 space-y-2.5">
                       {[

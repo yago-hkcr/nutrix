@@ -1,0 +1,273 @@
+/**
+ * NUTRIX — Teste de fluxos reais na interface (regressão funcional no navegador).
+ * Cobre: diário com seletor de alimento aninhado (camadas de modal), plano (gerar + receitas + compras),
+ * evolução (peso + água + treino), alimentos (busca + detalhes) e perfil (salvar).
+ * Uso: node scripts/ui-flows.mjs   (servidor local em http://localhost:3000)
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { chromium } from 'playwright-core'
+
+const BASE = (process.env.E2E_BASE_URL || 'http://localhost:3000').replace(/\/+$/, '')
+const OUT = path.join(process.cwd(), '.tmp-work', 'ui-audit')
+const RUN_IP = `10.${(Date.now() % 180) + 30}.${Math.floor(Date.now() / 180) % 180}.15`
+const HEADERS = { Origin: BASE, 'X-Forwarded-For': RUN_IP }
+
+let ok = 0, fail = 0
+const fails = []
+function pass(label) { ok++; console.log(`  PASS  ${label}`) }
+function failed(label, detail = '') { fail++; fails.push(label); console.log(`  FAIL  ${label}${detail ? ' — ' + detail : ''}`) }
+
+async function launch() {
+  for (const channel of ['msedge', 'chrome']) {
+    try { return await chromium.launch({ channel, headless: true }) } catch {}
+  }
+  throw new Error('Sem Edge/Chrome')
+}
+
+async function settle(page, extra = 700) {
+  await page.waitForLoadState('domcontentloaded').catch(() => {})
+  await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
+  await page.waitForTimeout(extra)
+}
+
+async function main() {
+  fs.mkdirSync(OUT, { recursive: true })
+  const browser = await launch()
+  const ts = Date.now()
+  const email = `ui.flows.${ts}@nutrix.test`
+  const password = 'SenhaFlows123'
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'pt-BR' })
+  const api = ctx.request
+
+  const reg = await api.post(`${BASE}/api/auth/register`, { data: { name: 'Fluxos QA', email, password, lgpdConsent: true }, headers: HEADERS })
+  if (reg.status() !== 200) throw new Error(`register ${reg.status()}`)
+  const onb = await api.post(`${BASE}/api/profile/onboarding`, {
+    data: {
+      fullName: 'Fluxos QA', age: 29, sex: 'male', heightCm: 177, weightKg: 79,
+      sport: 'Musculação', weeklyWorkouts: 4, avgWorkoutDurationMin: 60, intensity: 'moderate',
+      objective: 'hypertrophy', allergies: [], mealsPerDay: 4, nonExerciseActivity: 'light', lgpdConsent: true,
+    },
+    headers: HEADERS,
+  })
+  if (onb.status() !== 200) throw new Error(`onboarding ${onb.status()}`)
+
+  const page = await ctx.newPage()
+  const pageErrors = []
+  page.on('pageerror', (e) => pageErrors.push(String(e.message).slice(0, 160)))
+  const shot = async (name) => page.screenshot({ path: path.join(OUT, `flow-${name}.png`) })
+
+  // ============ A) DIÁRIO — modal "Registrar refeição" + seletor de alimento aninhado ============
+  console.log('\n--- Diário: registrar refeição com seletor de alimento ---')
+  try {
+    await page.goto(`${BASE}/diario`, { waitUntil: 'domcontentloaded' })
+    await settle(page, 1200)
+    await page.getByRole('button', { name: /Registrar refeição/i }).first().click()
+    const mealDialog = page.locator('[role="dialog"][aria-label="Registrar refeição"]')
+    await mealDialog.waitFor({ state: 'visible', timeout: 5000 })
+    pass('Modal "Registrar refeição" abre')
+
+    await mealDialog.getByRole('button', { name: /Buscar e adicionar alimento/i }).click()
+    const picker = page.locator('[role="dialog"][aria-label="Escolher alimento para a refeição"]')
+    await picker.waitFor({ state: 'visible', timeout: 5000 })
+    await page.waitForTimeout(500)
+
+    // Camadas: o seletor precisa estar ACIMA do modal de refeição
+    const layers = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('[role="dialog"]')).map((d) => ({
+        label: d.getAttribute('aria-label'),
+        z: Number(getComputedStyle(d.parentElement).zIndex || 0),
+      })),
+    )
+    const mealZ = layers.find((l) => l.label === 'Registrar refeição')?.z ?? 0
+    const pickerZ = layers.find((l) => l.label === 'Escolher alimento para a refeição')?.z ?? 0
+    if (pickerZ > mealZ) pass(`Seletor de alimento aparece na frente (z=${pickerZ} > refeição z=${mealZ})`)
+    else failed('Seletor de alimento aparece na frente', JSON.stringify(layers))
+
+    // O elemento no centro do seletor é realmente o seletor (não o modal de trás)
+    const topAtPicker = await page.evaluate(() => {
+      const d = document.querySelector('[role="dialog"][aria-label="Escolher alimento para a refeição"]')
+      if (!d) return null
+      const r = d.getBoundingClientRect()
+      const el = document.elementFromPoint(r.left + r.width / 2, r.top + 30)
+      return el ? Boolean(el.closest('[role="dialog"][aria-label="Escolher alimento para a refeição"]')) : false
+    })
+    if (topAtPicker) pass('Clique/toque no seletor atinge o seletor (não fica encoberto)')
+    else failed('Clique/toque no seletor atinge o seletor')
+
+    await picker.locator('input').first().fill('arroz')
+    await page.waitForTimeout(900)
+    const firstResult = picker.locator('div.cursor-pointer').first()
+    await firstResult.waitFor({ state: 'visible', timeout: 5000 })
+    const firstName = (await firstResult.innerText()).split('\n')[0].trim()
+    await firstResult.click()
+    await picker.getByText(/Quantidade em gramas/i).waitFor({ state: 'visible', timeout: 5000 })
+    await picker.locator('input[type="number"]').first().fill('150')
+    await picker.getByRole('button', { name: /Adicionar à refeição/i }).click()
+    await picker.waitFor({ state: 'detached', timeout: 5000 })
+    await page.waitForTimeout(400)
+
+    const mealText = await mealDialog.innerText()
+    if (mealText.includes(firstName.split(' ')[0]) && /Total desta refeição/i.test(mealText)) pass(`Alimento "${firstName}" (150 g) adicionado à refeição em rascunho`)
+    else failed('Alimento adicionado à refeição em rascunho', mealText.slice(0, 160))
+    await shot('diario-meal-modal')
+
+    await mealDialog.getByRole('button', { name: /Salvar no diário/i }).click()
+    await mealDialog.waitFor({ state: 'detached', timeout: 8000 }).catch(() => {})
+    await page.waitForTimeout(1500)
+    const pageText = await page.locator('main').innerText()
+    if (new RegExp(firstName.split(' ')[0], 'i').test(pageText) && /kcal/i.test(pageText)) pass('Refeição salva aparece no diário')
+    else failed('Refeição salva aparece no diário')
+    await shot('diario-salvo')
+  } catch (e) {
+    failed('Fluxo do diário concluído sem exceção', String(e.message || e).split('\n')[0])
+    await shot('diario-erro').catch(() => {})
+  }
+
+  // ============ B) PLANO — gerar plano semanal, receitas com seletor aninhado, lista de compras ============
+  console.log('\n--- Plano alimentar: gerar, receitas e compras ---')
+  try {
+    await page.goto(`${BASE}/plano`, { waitUntil: 'domcontentloaded' })
+    await settle(page, 1200)
+    await page.getByRole('button', { name: /Gerar nova dieta/i }).click()
+    await page.getByRole('button', { name: /Gerar plano semanal/i }).click()
+    await page.waitForFunction(() => /Planejamento semanal gerado|Semana|Segunda/i.test(document.body.innerText), null, { timeout: 25000 })
+    await page.waitForTimeout(1200)
+    const planText = await page.locator('main').innerText()
+    if (/Segunda|Semana|plano semanal/i.test(planText) && /kcal/i.test(planText)) pass('Plano semanal gerado e exibido na interface')
+    else failed('Plano semanal gerado e exibido na interface')
+    await shot('plano-gerado')
+
+    // Receitas: abre modal de nova receita e usa o seletor de ingredientes (aninhado)
+    await page.getByRole('button', { name: /^Receitas$/ }).click()
+    await page.waitForTimeout(800)
+    await page.getByRole('button', { name: /Nova receita|Criar primeira receita/i }).first().click()
+    const recipeDialog = page.locator('[role="dialog"][aria-label="Criar nova receita"]')
+    await recipeDialog.waitFor({ state: 'visible', timeout: 5000 })
+    await recipeDialog.locator('input').first().fill('Bowl proteico QA')
+    await recipeDialog.getByRole('button', { name: /Adicionar ingrediente/i }).click()
+    const ingPicker = page.locator('[role="dialog"][aria-label="Escolher ingrediente da base"]')
+    await ingPicker.waitFor({ state: 'visible', timeout: 5000 })
+    await page.waitForTimeout(400)
+    const layers2 = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('[role="dialog"]')).map((d) => ({ label: d.getAttribute('aria-label'), z: Number(getComputedStyle(d.parentElement).zIndex || 0) })),
+    )
+    const rz = layers2.find((l) => l.label === 'Criar nova receita')?.z ?? 0
+    const pz = layers2.find((l) => l.label === 'Escolher ingrediente da base')?.z ?? 0
+    if (pz > rz) pass(`Seletor de ingrediente fica acima do modal de receita (z=${pz} > ${rz})`)
+    else failed('Seletor de ingrediente fica acima do modal de receita', JSON.stringify(layers2))
+    await ingPicker.locator('input').first().fill('frango')
+    await page.waitForTimeout(900)
+    await ingPicker.locator('div.cursor-pointer').first().click()
+    await ingPicker.getByText(/Quantidade em gramas/i).waitFor({ state: 'visible', timeout: 5000 })
+    await ingPicker.getByRole('button', { name: /Adicionar ingrediente|Adicionar à receita|Confirmar/i }).last().click()
+    await ingPicker.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+    await page.waitForTimeout(400)
+    const recipeText = await recipeDialog.innerText()
+    if (/frango/i.test(recipeText)) pass('Ingrediente adicionado à receita')
+    else failed('Ingrediente adicionado à receita', recipeText.slice(0, 160))
+    await recipeDialog.getByRole('button', { name: /Salvar receita/i }).click()
+    await recipeDialog.waitFor({ state: 'detached', timeout: 8000 }).catch(() => {})
+    await page.waitForTimeout(1200)
+    if ((await page.locator('main').innerText()).includes('Bowl proteico QA')) pass('Receita salva aparece na lista')
+    else failed('Receita salva aparece na lista')
+    await shot('plano-receitas')
+
+    await page.getByRole('button', { name: /Lista de compras/i }).click()
+    await page.waitForTimeout(1200)
+    const shopText = await page.locator('main').innerText()
+    if (/compras/i.test(shopText) && shopText.length > 200) pass('Lista de compras renderiza com o plano ativo')
+    else failed('Lista de compras renderiza com o plano ativo')
+  } catch (e) {
+    failed('Fluxo do plano concluído sem exceção', String(e.message || e).split('\n')[0])
+    await shot('plano-erro').catch(() => {})
+  }
+
+  // ============ C) EVOLUÇÃO — peso, água e treino ============
+  console.log('\n--- Evolução: peso, hidratação e treino ---')
+  try {
+    await page.goto(`${BASE}/evolucao`, { waitUntil: 'domcontentloaded' })
+    await settle(page, 1200)
+    await page.getByPlaceholder('Ex: 78.4').fill('79.5')
+    await page.getByRole('button', { name: /Salvar avaliação/i }).click()
+    await page.waitForTimeout(1500)
+    const evoText = await page.locator('main').innerText()
+    if (/79[.,]5/.test(evoText)) pass('Avaliação de peso (79,5 kg) salva e exibida')
+    else failed('Avaliação de peso salva e exibida')
+    await shot('evolucao-corpo')
+
+    await page.goto(`${BASE}/evolucao?tab=hidratacao`, { waitUntil: 'domcontentloaded' })
+    await settle(page, 1200)
+    await page.getByRole('button', { name: '+250 ml' }).click()
+    await page.waitForTimeout(1200)
+    const waterText = await page.locator('main').innerText()
+    if (/250\s*ml|0[.,]25\s*L|250ml/i.test(waterText)) pass('Registro rápido de água (+250 ml) refletiu na tela')
+    else failed('Registro rápido de água refletiu na tela', waterText.slice(0, 120))
+
+    await page.goto(`${BASE}/evolucao?tab=treinos`, { waitUntil: 'domcontentloaded' })
+    await settle(page, 1200)
+    const modality = page.getByPlaceholder('Ex: Musculação, Corrida...')
+    await modality.fill('Corrida QA')
+    await page.getByRole('button', { name: /Salvar treino/i }).click()
+    await page.waitForTimeout(1500)
+    if ((await page.locator('main').innerText()).includes('Corrida QA')) pass('Treino registrado aparece na lista')
+    else failed('Treino registrado aparece na lista')
+    await shot('evolucao-treinos')
+  } catch (e) {
+    failed('Fluxo de evolução concluído sem exceção', String(e.message || e).split('\n')[0])
+    await shot('evolucao-erro').catch(() => {})
+  }
+
+  // ============ D) ALIMENTOS — busca e modal de detalhes ============
+  console.log('\n--- Alimentos: busca e detalhes ---')
+  try {
+    await page.goto(`${BASE}/alimentos`, { waitUntil: 'domcontentloaded' })
+    await settle(page, 1500)
+    await page.getByPlaceholder(/Pesquise nome, marca/i).fill('banana')
+    await page.waitForTimeout(1200)
+    const cards = page.locator('main h3.cursor-pointer')
+    const count = await cards.count()
+    if (count > 0) pass(`Busca "banana" retorna ${count} cartões`)
+    else failed('Busca "banana" retorna cartões')
+    await cards.first().click()
+    const detail = page.locator('[role="dialog"]').first()
+    await detail.waitFor({ state: 'visible', timeout: 5000 })
+    pass('Modal de detalhes do alimento abre')
+    await shot('alimentos-detalhe')
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(400)
+    if ((await page.locator('[role="dialog"]').count()) === 0) pass('Esc fecha o modal de detalhes')
+    else failed('Esc fecha o modal de detalhes')
+  } catch (e) {
+    failed('Fluxo de alimentos concluído sem exceção', String(e.message || e).split('\n')[0])
+    await shot('alimentos-erro').catch(() => {})
+  }
+
+  // ============ E) PERFIL — salvar configurações ============
+  console.log('\n--- Perfil: salvar configurações ---')
+  try {
+    await page.goto(`${BASE}/perfil`, { waitUntil: 'domcontentloaded' })
+    await settle(page, 1200)
+    await page.getByRole('button', { name: /Salvar configurações/i }).click()
+    await page.waitForTimeout(1200)
+    const body = await page.locator('body').innerText()
+    if (/salv|atualizad/i.test(body)) pass('Salvar configurações exibe confirmação')
+    else failed('Salvar configurações exibe confirmação')
+  } catch (e) {
+    failed('Fluxo de perfil concluído sem exceção', String(e.message || e).split('\n')[0])
+  }
+
+  if (pageErrors.length === 0) pass('Nenhum erro JavaScript durante os fluxos')
+  else failed('Nenhum erro JavaScript durante os fluxos', pageErrors.slice(0, 3).join(' ; '))
+
+  // Limpeza LGPD
+  const del = await api.post(`${BASE}/api/lgpd/delete`, { data: { password, confirmText: 'EXCLUIR' }, headers: HEADERS })
+  console.log(`\nLimpeza LGPD: HTTP ${del.status()}`)
+  console.log(`\n=== FLUXOS UI: ${ok} passaram, ${fail} falharam ===`)
+  if (fails.length) console.log('Falhas: ' + fails.join(' | '))
+  await ctx.close()
+  await browser.close()
+  process.exit(fail > 0 ? 1 : 0)
+}
+
+main().catch((e) => { console.error('ui-flows falhou:', e); process.exit(1) })

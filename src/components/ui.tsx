@@ -1,6 +1,7 @@
 'use client'
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { CheckCircle2, AlertCircle, Info, X, AlertTriangle, Loader2 } from 'lucide-react'
 
 export function cn(...classes: (string | false | null | undefined)[]) {
@@ -222,6 +223,12 @@ export function RingProgress({
   )
 }
 
+// Pilha global de modais: cada modal aberto ganha uma camada acima da anterior (portal no body),
+// então modais aninhados (ex.: seletor de alimento aberto de dentro de "Registrar refeição")
+// sempre aparecem na frente, independentemente da ordem no JSX. Esc fecha apenas o do topo.
+let modalSeq = 0
+const modalStack: number[] = []
+
 export function Modal({
   open,
   onClose,
@@ -237,10 +244,27 @@ export function Modal({
   children: React.ReactNode
   wide?: boolean
 }) {
+  const [layer, setLayer] = useState<{ id: number; z: number } | null>(null)
+
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setLayer(null)
+      return
+    }
+    const id = ++modalSeq
+    modalStack.push(id)
+    setLayer({ id, z: 90 + modalStack.length })
+    return () => {
+      const idx = modalStack.indexOf(id)
+      if (idx >= 0) modalStack.splice(idx, 1)
+      setLayer(null)
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!open || !layer) return
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' && modalStack[modalStack.length - 1] === layer.id) onClose()
     }
     document.addEventListener('keydown', handler)
     const prev = document.body.style.overflow
@@ -249,12 +273,13 @@ export function Modal({
       document.removeEventListener('keydown', handler)
       document.body.style.overflow = prev
     }
-  }, [open, onClose])
+  }, [open, layer, onClose])
 
-  if (!open) return null
-  return (
+  if (!open || !layer || typeof document === 'undefined') return null
+  return createPortal(
     <div
-      className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75 backdrop-blur-md animate-fade-in"
+      style={{ zIndex: layer.z }}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
@@ -285,7 +310,8 @@ export function Modal({
         </div>
         <div className="p-5 sm:p-6 overflow-y-auto overscroll-contain pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

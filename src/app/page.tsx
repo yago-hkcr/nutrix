@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ChefHat,
   Database,
+  Download,
   Droplets,
   Eye,
   EyeOff,
@@ -18,6 +19,7 @@ import {
   MessageSquare,
   ScanLine,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Trash2,
   TrendingUp,
@@ -94,6 +96,28 @@ export default function LandingPage() {
   const [loading, setLoading] = useState(false)
   const [checking, setChecking] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [installEvt, setInstallEvt] = useState<any>(null)
+
+  // Captura o convite nativo de instalação do PWA (Chrome/Edge/Samsung Internet no Android)
+  useEffect(() => {
+    const onPrompt = (e: Event) => {
+      e.preventDefault()
+      setInstallEvt(e)
+    }
+    window.addEventListener('beforeinstallprompt', onPrompt)
+    return () => window.removeEventListener('beforeinstallprompt', onPrompt)
+  }, [])
+
+  async function installPwa() {
+    if (!installEvt) {
+      toast('Para instalar: abra o menu do navegador e toque em "Instalar app" ou "Adicionar à tela de início".', 'info')
+      return
+    }
+    installEvt.prompt()
+    const choice = await installEvt.userChoice?.catch(() => null)
+    if (choice?.outcome === 'accepted') toast('NUTRIX instalado no seu celular.', 'success')
+    setInstallEvt(null)
+  }
 
   useEffect(() => {
     apiFetch('/api/auth/me')
@@ -240,8 +264,8 @@ export default function LandingPage() {
 
               <div className="mt-10 grid grid-cols-3 gap-3 max-w-md mx-auto lg:mx-0">
                 {[
-                  { v: '130+', l: 'alimentos verificados' },
-                  { v: '4', l: 'bases de dados oficiais' },
+                  { v: '300+', l: 'alimentos no catálogo' },
+                  { v: '6', l: 'fontes de dados oficiais' },
                   { v: 'R$ 0', l: 'de custo em APIs' },
                 ].map((s) => (
                   <div key={s.l} className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-3 py-3.5 text-center lg:text-left">
@@ -686,6 +710,96 @@ export default function LandingPage() {
           </div>
         </section>
 
+        {/* ================= APP PARA CELULAR ================= */}
+        <section id="app" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20 sm:pb-28">
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.05fr] gap-8 lg:gap-12 items-center">
+            <div className="min-w-0 text-center lg:text-left">
+              <span className="nx-eyebrow justify-center lg:justify-start">App para celular</span>
+              <h2 className="font-display mt-4 text-3xl sm:text-4xl lg:text-[2.75rem] font-bold text-white leading-[1.06] tracking-[-0.03em]">
+                Leve o NUTRIX <span className="nx-text-gradient">no bolso.</span>
+              </h2>
+              <p className="mt-4 text-sm sm:text-base text-nx-muted leading-relaxed max-w-xl mx-auto lg:mx-0">
+                Instale o aplicativo Android (APK) ou adicione à tela de início como app (PWA). Mesmo login, mesmos dados sincronizados no Turso — tela cheia, ícone próprio e abertura com a sua marca.
+              </p>
+              <div className="mt-7 flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3">
+                <a
+                  href="https://github.com/yago-hkcr/nutrix/releases/latest/download/nutrix.apk"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-[#ebff8c] via-[#d6ff3f] to-[#b4e22a] text-[#0a0c06] font-semibold text-[15px] shadow-[0_10px_30px_-10px_rgba(214,255,63,0.6)] hover:brightness-105 active:scale-[0.99] transition"
+                >
+                  <Download className="w-4 h-4" /> Baixar app Android (APK)
+                </a>
+                <Button variant="secondary" size="lg" className="!py-3.5 !px-6 !text-[15px]" onClick={installPwa}>
+                  <Smartphone className="w-4 h-4" /> Instalar como app
+                </Button>
+              </div>
+              <div className="mt-5 flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 text-xs text-nx-muted">
+                <span className="inline-flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-[#d6ff3f]" /> Android 7.0 ou superior</span>
+                <span className="inline-flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-[#d6ff3f]" /> Grátis · ~5 MB</span>
+                <span className="inline-flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-[#d6ff3f]" /> Funciona também no iPhone via PWA</span>
+              </div>
+            </div>
+
+            <div className="relative mx-auto w-full max-w-[380px] lg:max-w-[420px]">
+              <div className="absolute -inset-8 bg-[#d6ff3f]/[0.08] blur-[70px] rounded-full pointer-events-none" aria-hidden="true" />
+              <div className="relative rounded-[2.2rem] border border-white/[0.12] bg-[#0b0e10] p-2.5 shadow-[0_40px_100px_-30px_rgba(0,0,0,0.9)]">
+                <div className="rounded-[1.8rem] overflow-hidden border border-white/[0.06] bg-[#060809]">
+                  <div className="flex items-center justify-between px-4 pt-3 pb-2 text-[10px] text-nx-dim font-mono-num">
+                    <span>9:41</span>
+                    <span className="w-16 h-4 rounded-full bg-black border border-white/[0.08]" />
+                    <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[#d6ff3f]" /> 5G</span>
+                  </div>
+                  <div className="px-4 pb-4 pt-1">
+                    <div className="flex items-center gap-2">
+                      <NutrixMark size={26} />
+                      <div className="min-w-0">
+                        <div className="text-[11px] font-display font-bold text-white tracking-tight leading-none">NUTRIX</div>
+                        <div className="text-[7px] uppercase tracking-[0.22em] text-[#d6ff3f] mt-1">Sports Nutrition</div>
+                      </div>
+                    </div>
+                    <div className="mt-4 flex items-center gap-4 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-3.5">
+                      <RingProgress value={1840} max={2554} size={84} stroke={8}>
+                        <span className="font-mono-num text-sm font-semibold text-white leading-none">1.840</span>
+                        <span className="text-[8px] text-nx-dim mt-0.5">de 2.554 kcal</span>
+                      </RingProgress>
+                      <div className="min-w-0 flex-1 space-y-2">
+                        {[
+                          { l: 'Proteína', v: '142 / 160 g', w: '88%' },
+                          { l: 'Carboidratos', v: '210 / 280 g', w: '75%' },
+                          { l: 'Gorduras', v: '54 / 70 g', w: '77%' },
+                        ].map((m) => (
+                          <div key={m.l}>
+                            <div className="flex items-center justify-between text-[9px] text-nx-muted"><span>{m.l}</span><span className="font-mono-num text-white/80">{m.v}</span></div>
+                            <div className="mt-1 h-1 rounded-full bg-white/[0.07] overflow-hidden"><div className="h-full rounded-full bg-[#d6ff3f]" style={{ width: m.w }} /></div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="mt-3 grid grid-cols-2 gap-2.5">
+                      {[
+                        { icon: ScanLine, t: 'Scanner IA', s: 'Foto → macros' },
+                        { icon: Utensils, t: 'Diário', s: 'Refeições do dia' },
+                        { icon: ChefHat, t: 'Plano', s: 'Semana pronta' },
+                        { icon: Database, t: 'Alimentos', s: '300+ itens' },
+                      ].map((a) => (
+                        <div key={a.t} className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+                          <a.icon className="w-4 h-4 text-[#d6ff3f]" />
+                          <div className="mt-1.5 text-[11px] font-semibold text-white">{a.t}</div>
+                          <div className="text-[9px] text-nx-dim">{a.s}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="border-t border-white/[0.06] px-4 py-2.5 flex items-center justify-around text-[9px] text-nx-dim">
+                    <span className="text-[#d6ff3f]">Início</span><span>Diário</span><span className="w-8 h-8 -mt-5 rounded-full bg-[#d6ff3f] text-[#0a0c06] flex items-center justify-center shadow-[0_8px_20px_-6px_rgba(214,255,63,0.7)]"><ScanLine className="w-4 h-4" /></span><span>Plano</span><span>Perfil</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* ================= CTA FINAL ================= */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20 sm:pb-28">
           <div className="relative overflow-hidden rounded-[28px] border border-[#d6ff3f]/20 bg-gradient-to-br from-[#131a0a] via-[#0d1109] to-[#0a0d0b] px-6 sm:px-12 py-12 sm:py-16 text-center nx-noise">
@@ -725,8 +839,9 @@ export default function LandingPage() {
               </p>
               <div className="mt-5 flex flex-wrap gap-2">
                 <span className="nx-chip">Next.js 15</span>
-                <span className="nx-chip">SQLite</span>
+                <span className="nx-chip">Turso / SQLite</span>
                 <span className="nx-chip">PWA</span>
+                <span className="nx-chip">App Android</span>
               </div>
             </div>
             <div>
@@ -735,6 +850,8 @@ export default function LandingPage() {
                 <li><a href="#recursos" className="hover:text-white transition-colors">Recursos</a></li>
                 <li><a href="#como-funciona" className="hover:text-white transition-colors">Como funciona</a></li>
                 <li><a href="#ciencia" className="hover:text-white transition-colors">Base científica</a></li>
+                <li><a href="#app" className="hover:text-white transition-colors">App para celular</a></li>
+                <li><a href="https://github.com/yago-hkcr/nutrix/releases/latest/download/nutrix.apk" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">Baixar APK Android</a></li>
                 <li><a href="#faq" className="hover:text-white transition-colors">Dúvidas frequentes</a></li>
               </ul>
             </div>

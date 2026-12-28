@@ -290,7 +290,7 @@ npm run app:sync
 npm run app:apk           # gera android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-O repositório também tem o workflow **`.github/workflows/android-apk.yml`** (GitHub Actions): a cada push que altera `android/`, `capacitor.config.ts`, `package.json` ou `assets/` — ou manualmente em *Actions → Android APK → Run workflow* — ele roda `npm ci`, `npx cap sync android`, `./gradlew assembleDebug` e publica o arquivo **`nutrix.apk`** na Release `v1.0.0` (além do artifact do run). O APK é **debug-signed** (instalação direta por fora da Play Store); para publicar na Play Store seria necessário gerar um keystore de release próprio e um Android App Bundle (.aab).
+O repositório também tem o workflow **`.github/workflows/android-apk.yml`** (GitHub Actions): a cada push que altera `android/`, `capacitor.config.ts`, `package.json` ou `assets/` — ou manualmente em *Actions → Android APK → Run workflow* — ele roda `npm ci`, `npx cap sync android`, `./gradlew assembleDebug` e publica o arquivo **`nutrix.apk`** na Release `v1.0.0` (além do artifact do run). O APK publicado na Release é **assinado com chave de release fixa** (guardada nos GitHub Secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` e `ANDROID_KEY_PASSWORD`; sem esses secrets o workflow cai automaticamente para um build debug). Por usar sempre a mesma chave, as próximas versões instalam por cima da anterior sem precisar desinstalar — o `npm run app:apk` local gera um APK debug (assinatura de depuração, só para testes). Para publicar na Play Store seria necessário gerar um Android App Bundle (.aab) e ter conta de desenvolvedor.
 
 ---
 

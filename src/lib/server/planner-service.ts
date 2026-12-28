@@ -164,12 +164,18 @@ export async function executeGeneratePlan(userId: number, athleteInput: AthleteI
       ]),
     )
     const id = Number(p.lastInsertRowid)
-    for (let idx = 0; idx < generated.items.length; idx++) {
-      const it = generated.items[idx]
+    // Inserção em lote (8 linhas por comando): reduz drasticamente os round-trips em banco remoto (Turso)
+    const CHUNK = 8
+    for (let i = 0; i < generated.items.length; i += CHUNK) {
+      const chunk = generated.items.slice(i, i + CHUNK)
+      const placeholders = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').join(', ')
+      const args: unknown[] = []
+      chunk.forEach((it, j) => {
+        args.push(id, it.dayOfWeek, it.mealType, it.mealLabel, it.foodId, it.foodName, it.prepState, it.quantityG, it.calories, it.proteinG, it.carbsG, it.fatG, it.fiberG, i + j, JSON.stringify(it.alternatives))
+      })
       await tx.run(
-        `INSERT INTO meal_plan_items (plan_id, day_of_week, meal_type, meal_label, food_id, food_name, prep_state, quantity_g, calories, protein_g, carbs_g, fat_g, fiber_g, sort_order, alternatives_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        params([id, it.dayOfWeek, it.mealType, it.mealLabel, it.foodId, it.foodName, it.prepState, it.quantityG, it.calories, it.proteinG, it.carbsG, it.fatG, it.fiberG, idx, JSON.stringify(it.alternatives)]),
+        `INSERT INTO meal_plan_items (plan_id, day_of_week, meal_type, meal_label, food_id, food_name, prep_state, quantity_g, calories, protein_g, carbs_g, fat_g, fiber_g, sort_order, alternatives_json) VALUES ${placeholders}`,
+        params(args),
       )
     }
     return id

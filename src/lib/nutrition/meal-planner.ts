@@ -239,8 +239,20 @@ export function generateMealPlan(params: GeneratePlanParams): GeneratedPlanResul
     budgetLevel: params.athlete.budgetLevel,
   }
 
-  // Filtrar pool de alimentos elegíveis e com dados macro completos
-  const eligible = params.catalog.filter((f) => isCompleteMacroFood(f) && !isFoodForbidden(f, restrictions).forbidden)
+  // Filtrar pool de alimentos elegíveis e com dados macro completos.
+  // O gerador automático usa apenas categorias de alimentos naturais/básicos: industrializados,
+  // bebidas, fast food, refeições prontas e itens em cache de fontes externas (tag off_product)
+  // continuam disponíveis no catálogo, no diário e no scanner, mas não entram nas refeições geradas.
+  const CATEGORIAS_PLANEJAVEIS = new Set(['meats', 'poultry', 'fish', 'seafood', 'eggs', 'fruits', 'vegetables', 'grains', 'legumes', 'dairy', 'nuts', 'seeds', 'oils_fats'])
+  const eligible = params.catalog.filter(
+    (f) =>
+      isCompleteMacroFood(f) &&
+      !isFoodForbidden(f, restrictions).forbidden &&
+      CATEGORIAS_PLANEJAVEIS.has(String(f.category)) &&
+      String(f.source_code) !== 'OFF' &&
+      String(f.prep_state) !== 'unknown' &&
+      !(Array.isArray(f.tags) && (f.tags.includes('industrializado') || f.tags.includes('off_product'))),
+  )
 
   const notes: string[] = []
   if (eligible.length < 8) {

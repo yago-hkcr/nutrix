@@ -5,9 +5,10 @@
  */
 
 export interface SeedFood {
-  source: 'TACO' | 'USDA'
+  source: 'TACO' | 'USDA' | 'LABEL'
   external_id: string | null
   name: string
+  brand?: string | null
   international_name?: string
   category: string
   calories_100g: number

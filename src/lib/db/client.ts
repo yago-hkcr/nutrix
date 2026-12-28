@@ -15,6 +15,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { SCHEMA_SQL } from './schema'
 import { TACO_SEED, USDA_SEED, type SeedFood } from './seed-foods'
+import { LABEL_SEED } from './seed-branded'
 import { normalizeText } from '../nutrition/food-search'
 import { createSqliteDriver, createTursoDriver, type DbDriver, type DbExecutor, type RunResult, type SqlArg, type Statement } from './driver'
 
@@ -91,6 +92,14 @@ const SEED_SOURCES = [
     notes: 'Integração gratuita e sem chave por API oficial. Produtos industrializados e busca por código de barras.',
   },
   {
+    code: 'LABEL',
+    name: 'Rótulos de fabricantes — industrializados e fast food',
+    license: 'Informação nutricional obrigatória nos rótulos (RDC 429/2020 ANVISA) — dados públicos',
+    url: null,
+    attribution: 'Informação nutricional dos rótulos oficiais dos fabricantes (transcrição por 100 g/ml)',
+    notes: 'Catálogo curado de energéticos, refrigerantes, salgadinhos, biscoitos, chocolates, fast food, embutidos, molhos, suplementos e bebidas alcoólicas populares no Brasil. Itens com a tag "industrializado" não entram no gerador automático de dietas.',
+  },
+  {
     code: 'CUSTOM',
     name: 'Alimentos cadastrados por usuários',
     license: 'Fornecido pelo próprio usuário (rótulo ou fonte informada)',
@@ -101,19 +110,20 @@ const SEED_SOURCES = [
 ]
 
 const INSERT_SEED_FOOD_SQL = `INSERT OR IGNORE INTO food_items
-  (source_id, external_id, name, international_name, category, calories_100g, protein_100g, carbs_100g, fat_100g,
+  (source_id, external_id, name, brand, international_name, category, calories_100g, protein_100g, carbs_100g, fat_100g,
    saturated_fat_100g, fiber_100g, sugars_100g, sodium_mg_100g, serving_size_g, serving_label, unit_weight_g,
    prep_state, country, budget_tier, allergens_json, tags_json, reference_label, search_text, verified)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'BR', ?, ?, ?, ?, ?, 1)`
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'BR', ?, ?, ?, ?, ?, 1)`
 
 function seedFoodArgs(sourceId: number, f: SeedFood): SqlValue[] {
   const allergens = f.allergens ?? []
   const tags = f.tags ?? []
-  const searchText = normalizeText(`${f.name} ${f.international_name || ''} ${f.category} ${tags.join(' ')}`)
+  const searchText = normalizeText(`${f.name} ${f.brand || ''} ${f.international_name || ''} ${f.category} ${tags.join(' ')}`)
   return params([
     sourceId,
     f.external_id,
     f.name,
+    f.brand ?? null,
     f.international_name ?? null,
     f.category,
     f.calories_100g,
@@ -128,18 +138,19 @@ function seedFoodArgs(sourceId: number, f: SeedFood): SqlValue[] {
     f.serving_label ?? '100 g',
     f.unit_weight_g ?? null,
     f.prep_state,
-    f.budget_tier ?? 'medium',
+    f.budget_tier ?? (f.source === 'LABEL' ? 'medium' : 'medium'),
     jsonStr(allergens),
     jsonStr(tags),
-    f.reference_label ?? (f.source === 'TACO' ? 'TACO (NEPA/UNICAMP)' : 'USDA FoodData Central'),
+    f.reference_label ?? (f.source === 'TACO' ? 'TACO (NEPA/UNICAMP)' : f.source === 'LABEL' ? 'Rótulo do fabricante' : 'USDA FoodData Central'),
     searchText,
   ])
 }
 
 async function syncSeedFoods(driver: DbDriver): Promise<void> {
-  const srcRows = await driver.all<{ id: number; code: string }>(`SELECT id, code FROM food_sources WHERE code IN ('TACO', 'USDA')`)
+  const srcRows = await driver.all<{ id: number; code: string }>(`SELECT id, code FROM food_sources WHERE code IN ('TACO', 'USDA', 'LABEL')`)
   const tacoId = Number(srcRows.find((r) => r.code === 'TACO')?.id || 0)
   const usdaId = Number(srcRows.find((r) => r.code === 'USDA')?.id || 0)
+  const labelId = Number(srcRows.find((r) => r.code === 'LABEL')?.id || 0)
   if (!tacoId || !usdaId) return
 
   // Sincronização idempotente: insere apenas os alimentos que ainda não existem,
@@ -154,6 +165,7 @@ async function syncSeedFoods(driver: DbDriver): Promise<void> {
   for (const [sourceId, list] of [
     [tacoId, TACO_SEED],
     [usdaId, USDA_SEED],
+    [labelId, labelId ? LABEL_SEED : []],
   ] as [number, SeedFood[]][]) {
     for (const f of list) {
       const key = keyOf(sourceId, f)

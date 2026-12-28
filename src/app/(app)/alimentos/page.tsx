@@ -206,7 +206,7 @@ export default function FoodsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">Banco mundial de alimentos</h1>
-          <p className="text-sm text-nx-muted mt-1">TACO, TBCA (importação oficial CSV), USDA FoodData Central, Open Food Facts e seus próprios alimentos.</p>
+          <p className="text-sm text-nx-muted mt-1">TACO, TBCA (importação oficial CSV), USDA FoodData Central, rótulos de fabricantes (energéticos, salgadinhos, fast food, chocolates…), Open Food Facts e seus próprios alimentos.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => router.push('/scanner?tab=barcode')}><Barcode className="w-4 h-4" /> Código de barras</Button>
@@ -258,6 +258,7 @@ export default function FoodsPage() {
                 <option value="TACO">TACO (Brasil)</option>
                 <option value="TBCA">TBCA</option>
                 <option value="USDA">USDA</option>
+                <option value="LABEL">Rótulos de fabricantes</option>
                 <option value="OFF">Open Food Facts</option>
                 <option value="CUSTOM">Personalizados</option>
               </Select>

@@ -13,7 +13,7 @@ Esta arquitetura foi projetada para funcionar **integralmente sem custo**:
 - **Banco de dados:** SQLite relacional persistente (`data/nutrix.db`) executado nativamente via `node:sqlite` do Node 22 — com 26 tabelas, chaves estrangeiras, transações `BEGIN IMMEDIATE`, índices e `PRAGMA foreign_keys = ON`.
   - *Por que SQLite em vez de Supabase na nuvem?* O pool do ambiente em nuvem integrado do WorkBuddy estava temporariamente esgotado no momento da ativação e criar um projeto Supabase externo exigiria cadastro, chaves e configuração manual. O backend SQL local roda imediatamente, tem custo zero e não exige conta externa. Todas as consultas são isoladas por usuário no servidor (`WHERE owner_id = ?` / `user_id = ?`) com controle de papel `admin`/`user`.
   - **Migração futura opcional para Supabase Free:** incluímos `supabase/schema.sql` com todas as tabelas em sintaxe PostgreSQL e políticas RLS reais (`auth.uid()`), caso você opte por migrar depois.
-- **Alimentos brasileiros:** TACO (seed embutido + importação de CSV oficial), TBCA (importação de planilha oficial CSV), Open Food Facts (API aberta gratuita, sem chave) e USDA (com `DEMO_KEY` embutida ou chave gratuita).
+- **Alimentos brasileiros:** TACO (seed embutido + importação de CSV oficial), TBCA (importação de planilha oficial CSV), **rótulos de fabricantes** (seed curado com ~165 industrializados e fast food populares no Brasil: energéticos, refrigerantes, salgadinhos, biscoitos, chocolates, sorvetes, pizzas, embutidos, molhos, suplementos e bebidas alcoólicas), Open Food Facts (API aberta gratuita, sem chave) e USDA (com `DEMO_KEY` embutida ou chave gratuita).
 
 ---
 
@@ -82,7 +82,9 @@ Após editar `.env.local`, **reinicie o servidor** (`Ctrl+C` e `npm run dev` ou 
   3. Reinicie o servidor.
 - **Licença:** domínio público do governo dos EUA (U.S. Public Domain).
 
-### 3.3 TACO (NEPA/UNICAMP) e TBCA (USP)
+### 3.3 TACO (NEPA/UNICAMP), rótulos de fabricantes e TBCA (USP)
+
+- **Rótulos de fabricantes (`src/lib/db/seed-branded.ts`, fonte `LABEL`):** catálogo curado com informação nutricional por 100 g/ml transcrita dos rótulos oficiais — energéticos (Red Bull, Monster, TNT, Baly, Fusion, Adrenaline, Burn, Vibe), refrigerantes (Coca-Cola, Pepsi, Guaraná Antarctica, Fanta, Sprite, Schweppes, Dolly…), salgadinhos (Doritos, Ruffles, Cheetos, Fandangos, Pringles, Lay\x27s, Baconzitos…), biscoitos, chocolates, fast food (Big Mac, Whopper, McNuggets, pizzas, coxinha, pastel, pão de queijo), laticínios industrializados, embutidos, molhos, suplementos, cervejas e sorvetes. Itens levam a tag `industrializado`: aparecem na busca, no diário e no scanner, mas ficam **fora do gerador automático de dietas** (o plano usa apenas alimentos naturais).
 
 - **TACO:** 12 alimentos brasileiros clássicos verificados já vêm no seed com `prep_state` exato (ex: arroz branco **cozido** 128 kcal/100g, arroz branco cru 365 kcal/100g USDA). Para importar milhares de linhas adicionais, baixe a tabela em **https://www.nepa.unicamp.br/taco/**, exporte como CSV e use **Painel Admin → APIs & Sincronização → Importar CSV**.
 - **TBCA:** **A TBCA não oferece API REST pública oficial gratuita.** Não simulamos essa API nem inventamos valores atribuídos à TBCA. Em vez disso, integramos via **importador real de CSV** das planilhas oficiais baixadas em **https://www.tbca.net.br/**:
@@ -258,7 +260,7 @@ O NUTRIX tem **dois drivers** na mesma camada de dados (`src/lib/db/driver.ts` +
 4. Defina as duas variáveis:
    - local: no `.env.local` (`TURSO_DATABASE_URL=...` e `TURSO_AUTH_TOKEN=...`)
    - Render: **Environment → Add Environment Variable** com os mesmos nomes (o `render.yaml` já as declara com `sync: false`).
-5. Reinicie/deploy. No primeiro acesso ao banco vazio o NUTRIX cria sozinho as **26 tabelas**, as 5 fontes de dados e sincroniza o **catálogo verificado TACO/USDA** em lote (idempotente). O `/api/health` continua respondendo `database: connected`.
+5. Reinicie/deploy. No primeiro acesso ao banco vazio o NUTRIX cria sozinho as **26 tabelas**, as 6 fontes de dados e sincroniza o **catálogo verificado TACO/USDA/rótulos** em lote (idempotente). O `/api/health` continua respondendo `database: connected`.
 
 > **Sem** as variáveis, o app continua funcionando normalmente com o SQLite local — só que na Render os dados continuam efêmeros. Em desenvolvimento local nada precisa mudar.
 
@@ -284,7 +286,7 @@ src/
     api/                     # 39 rotas REST server-side
   components/                # Design system dark premium (ui.tsx, brand.tsx, charts.tsx, shell.tsx, food-picker.tsx)
   lib/
-    db/                      # node:sqlite, DDL de 26 tabelas, seed TACO/USDA e repositório
+    db/                      # DDL de 26 tabelas, seeds TACO/USDA/rótulos (seed-branded.ts), driver duplo SQLite/Turso e repositório
     auth/                    # scrypt e gerenciamento de sessões
     nutrition/               # Motor matemático puro, planner, substituições, receitas, busca
     integrations/            # Clientes USDA, Open Food Facts, IA (Gemini/Groq/Ollama), CSV

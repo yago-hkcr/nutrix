@@ -736,7 +736,7 @@ export default function LandingPage() {
               </div>
               <div className="mt-5 flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 text-xs text-nx-muted">
                 <span className="inline-flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-[#d6ff3f]" /> Android 7.0 ou superior</span>
-                <span className="inline-flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-[#d6ff3f]" /> Grátis · ~8 MB</span>
+                <span className="inline-flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-[#d6ff3f]" /> Grátis · ~11 MB</span>
                 <span className="inline-flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-[#d6ff3f]" /> Funciona também no iPhone via PWA</span>
               </div>
             </div>

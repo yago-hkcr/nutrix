@@ -156,7 +156,7 @@ public class AppUpdaterPlugin extends Plugin {
         });
     }
 
-    private void emitProgress(long received, int total) {
+    private void emitProgress(long received, long total) {
         final JSObject prog = new JSObject();
         prog.put("received", received);
         prog.put("total", total);

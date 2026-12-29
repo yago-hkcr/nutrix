@@ -1,6 +1,6 @@
 import { guardApi } from '@/lib/server/guard'
 import { handleRouteError, jsonError, jsonOk, rateLimit, readJsonBody } from '@/lib/server/http'
-import { callAi, getAiStatus, toFriendlyAiError } from '@/lib/integrations/ai'
+import { callAi, getAiStatus, getPublicAiStatus, toFriendlyAiError } from '@/lib/integrations/ai'
 import { queryAll, runSql, todayStr, dateStrOffset } from '@/lib/db/client'
 import { getProfile, getCurrentGoal, profileToPublic } from '@/lib/server/profile-service'
 import { loadDiaryByDate } from '@/lib/server/diary-service'
@@ -120,7 +120,8 @@ export async function GET(req: Request) {
     auth.user.id,
     conv,
   )
-  return jsonOk({ conversationId: conv, messages, aiStatus: getAiStatus() })
+  const safeMessages = messages.map((m: any) => ({ id: m.id, role: m.role, content: m.content, created_at: m.created_at }))
+  return jsonOk({ conversationId: conv, messages: safeMessages, aiStatus: getPublicAiStatus() })
 }
 
 export async function DELETE(req: Request) {
@@ -140,7 +141,7 @@ export async function POST(req: Request) {
 
     const aiStatus = getAiStatus()
     if (!aiStatus.configured) {
-      return jsonError(aiStatus.detail, 503, 'AI_NOT_CONFIGURED', { aiStatus })
+      return jsonError('Os recursos de IA ainda não estão ativos neste servidor.', 503, 'AI_NOT_CONFIGURED', { aiStatus: getPublicAiStatus() })
     }
 
     const body = await readJsonBody(req, 64 * 1024)
@@ -165,16 +166,27 @@ export async function POST(req: Request) {
 
     const systemPrompt = [
       'Você é o Assistente Nutricional Esportivo do NUTRIX, um software profissional de nutrição esportiva.',
-      'Idioma de resposta: português brasileiro claro, profissional, direto e acolhedor. Use listas curtas e números concretos quando disponíveis.',
+      'Idioma: português brasileiro, claro, profissional, direto e acolhedor.',
+      '',
+      'FORMATO OBRIGATÓRIO DA RESPOSTA (Markdown simples, legível no app):',
+      '- Comece com o veredito em 1–2 frases objetivas.',
+      '- Organize o restante em seções curtas com títulos em negrito (ex.: **Resumo**, **Por que**, **Como aplicar hoje**, **Atenção**), usando listas com "- " quando houver 2 ou mais itens.',
+      '- Sempre que houver números (consumido, meta, restante, gramas, kcal, g/kg), cite-os com unidade e mostre a conta em uma linha quando fizer sentido (ex.: 2.554 − 1.980 = 574 kcal restantes).',
+      '- Arredonde kcal para inteiros e gramas para 1 casa decimal.',
+      '- Termine com 1–3 próximos passos práticos e, se necessário, uma linha curta de limite ("estimativa; não substitui nutricionista").',
+      '- Não use tabelas, HTML, blocos de código nem excesso de emojis. Seja completo, mas conciso (até ~250 palavras; expanda apenas se o usuário pedir).',
+      '- Nunca mencione nome de modelo, provedor ou tecnologia de IA.',
+      '',
       'REGRAS INEGOCIÁVEIS:',
       '1. Use EXCLUSIVAMENTE os dados reais fornecidos no CONTEXTO_REAL_DO_USUARIO abaixo. NUNCA invente refeições consumidas, peso, percentual de gordura, medidas, treinos ou resultados.',
       '2. Se um dado aparece como "NÃO INFORMADO", diga explicitamente que essa informação ainda não foi registrada e oriente o usuário a preencher o perfil — não presuma valores.',
       '3. Não faça diagnósticos médicos, não prescreva medicamentos, hormônios, esteroides anabolizantes, termogênicos perigosos (ex: clenbuterol, sibutramina sem prescrição), nem protocolos extremos de jejum/desidratação (ex: cutting de secar para competição sem médico).',
-      '4. Não prescreva dietas terapêuticas. Se o usuário pedir tratamento de doenças, use de orientação geral baseada em evidências e recomende nutricionista clínico (CRN) e médico.',
+      '4. Não prescreva dietas terapêuticas. Se o usuário pedir tratamento de doenças, use orientação geral baseada em evidências e recomende nutricionista clínico (CRN) e médico.',
       '5. Se o usuário perguntar "quantas calorias ainda posso consumir?" ou sobre proteína/carboidrato de hoje, faça os cálculos exatos com base em consumo_hoje e objetivo_e_metas informados (mostre consumido vs meta vs restante). Se restante for negativo, explique com leveza que ultrapassou X kcal hoje, sem culpabilizar.',
-      '6. Sempre diferencie estimativas (TMB, TDEE, gasto de treino) de medições reais. Recomendações devem se apoiar em diretrizes de nutrição esportiva (ISSN, ACSM/AND/DC).',
+      '6. Sempre diferencie estimativas (TMB, TDEE, gasto de treino) de medições reais. Recomendações devem se apoiar em diretrizes atuais: ISSN (proteína 1,4–2,0 g/kg; em déficit, 2,3–2,4 g/kg), ACSM/AND/DC (carboidratos 3–12 g/kg conforme volume de treino), IOC 2023 (RED-S, disponibilidade energética ≥45 kcal/kg de massa magra) e WHO 2023 (fibras ≥25 g/dia). Não invente estudos, citações ou números.',
       '7. Para substituições alimentares, respeite RIGOROSAMENTE alergias, intolerâncias, preferências (ex: vegano) e restrições religiosas listadas no perfil. Priorize alimentos brasileiros comuns e acessíveis.',
       '8. Quando houver sinais de baixa disponibilidade energética, menoridade, gestação ou histórico de transtorno alimentar, oriente fortemente avaliação presencial com nutricionista e médico, sem culpabilizar.',
+      '9. Se faltar alguma informação essencial para responder com segurança, faça no máximo 1 pergunta objetiva ao final — nunca invente o dado.',
       clinicalActive
         ? 'ALERTA CLÍNICO ATIVO NO PERFIL: há sinal clínico de proteção (menoridade, gestação, histórico de transtorno alimentar ou condição clínica). NÃO forneça metas de restrição calórica, déficits para emagrecimento nem prescrição de dieta. Limite-se a educação nutricional geral segura e recomendação de acompanhamento profissional.'
         : '',
@@ -208,8 +220,6 @@ export async function POST(req: Request) {
 
     return jsonOk({
       answer: aiResult.text,
-      provider: aiResult.provider,
-      model: aiResult.model,
       conversationId,
       usage: { promptTokens: aiResult.promptTokens, completionTokens: aiResult.completionTokens, totalTokens: aiResult.totalTokens },
       contextUsed: summary,
@@ -221,6 +231,6 @@ export async function POST(req: Request) {
       // remove apenas no catch de falha da IA a última msg? Mantemos a mensagem do usuário salva para contexto transparente
       void handleRouteError
     }
-    return jsonError(friendly.message, friendly.status, friendly.code, friendly.statusInfo ? { aiStatus: friendly.statusInfo } : undefined)
+    return jsonError(friendly.message, friendly.status, friendly.code, friendly.statusInfo ? { aiStatus: getPublicAiStatus() } : undefined)
   }
 }

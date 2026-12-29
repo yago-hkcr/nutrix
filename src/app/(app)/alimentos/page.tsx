@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, Apple, Barcode, Database, Flag, Globe, Plus, Search } from 'lucide-react'
-import { Badge, Button, Card, EmptyState, Input, Modal, PrepBadge, Select, Skeleton, Textarea, useToast } from '@/components/ui'
+import { Badge, Button, Card, EmptyState, Input, Modal, NumberField, PrepBadge, Select, Skeleton, Textarea, useToast } from '@/components/ui'
 import { apiFetch, formatNum, todayLocalStr } from '@/lib/client/api'
 import { FOOD_CATEGORIES, MEAL_TYPES, type FoodItem } from '@/lib/nutrition/types'
 import { scaleNutrients } from '@/lib/nutrition/engine'
@@ -424,7 +424,7 @@ export default function FoodsPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="nx-label">Quantidade (g)</label>
-                <Input type="number" min={1} value={logGrams} onChange={(e) => setLogGrams(Number(e.target.value))} />
+                <NumberField min={1} max={5000} value={logGrams} onValueChange={setLogGrams} />
               </div>
               <div>
                 <label className="nx-label">Porção rápida</label>

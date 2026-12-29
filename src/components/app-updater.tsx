@@ -277,20 +277,21 @@ export function AppUpdaterCard() {
 
 /**
  * Verificador automático global (montado no layout raiz; só age dentro do app Android).
- * Ao abrir o app e ao voltar para ele, consulta a Release mais recente; havendo versão nova,
- * baixa o APK e abre o instalador do Android sem o usuário precisar procurar o link.
+ * Ao abrir o app e ao voltar para ele, consulta a Release mais recente e, havendo versão nova,
+ * BAIXA e ABRE O INSTALADOR SOZINHO — sem botão de "baixar versão nova" no app.
+ * O único toque possível é a confirmação "Atualizar" do próprio Android (exigida pelo sistema
+ * para apps fora da Play Store); na primeira vez o Android também pede para permitir
+ * "Instalar apps desconhecidos".
  */
 export function AutoUpdateGate() {
   const [native, setNative] = useState(false)
-  const [open, setOpen] = useState(false)
-  const [info, setInfo] = useState<AppUpdateResult | null>(null)
   const [phase, setPhase] = useState<GatePhase>('idle')
+  const [info, setInfo] = useState<AppUpdateResult | null>(null)
   const [progress, setProgress] = useState({ received: 0, total: 0 })
   const [error, setError] = useState<string | null>(null)
   const busyRef = useRef(false)
   const infoRef = useRef<AppUpdateResult | null>(null)
   const phaseRef = useRef<GatePhase>('idle')
-  const openRef = useRef(false)
 
   useEffect(() => {
     infoRef.current = info
@@ -298,14 +299,12 @@ export function AutoUpdateGate() {
   useEffect(() => {
     phaseRef.current = phase
   }, [phase])
-  useEffect(() => {
-    openRef.current = open
-  }, [open])
 
   const beginUpdate = useCallback(async (r: AppUpdateResult) => {
     if (!r.url || busyRef.current) return
     busyRef.current = true
     setError(null)
+    setInfo(r)
     try {
       const allowed = await canInstallPackages()
       if (!allowed) {
@@ -338,8 +337,6 @@ export function AutoUpdateGate() {
       const r = await checkForAppUpdate({ force })
       if (!r || !r.supported || !r.available || !r.url) return
       if (isUpdateSnoozed(r.latest) || isInstallerCoolingDown(r.latest)) return
-      setInfo(r)
-      setOpen(true)
       void beginUpdate(r)
     },
     [beginUpdate],
@@ -353,107 +350,96 @@ export function AutoUpdateGate() {
     onNativeResume(() => {
       const currentPhase = phaseRef.current
       if (currentPhase === 'permission' && infoRef.current?.url) {
-        // Voltou dos ajustes do Android: se a permissão foi concedida, retoma a atualização.
+        // Voltou dos ajustes do Android: se a permissão foi concedida, retoma o download sozinho.
         canInstallPackages().then((ok) => {
           if (ok) void beginUpdate(infoRef.current!)
         })
         return
       }
       if (currentPhase === 'installing') {
-        // Voltou do instalador (cancelou ou concluiu): fecha o aviso; o cooldown evita reabrir em loop.
-        setOpen(false)
+        // Voltou do instalador (cancelou ou concluiu): encerra o aviso; o cooldown evita reabrir em loop.
         setPhase('idle')
         return
       }
-      if (!openRef.current) void autoCheck(false)
+      if (currentPhase === 'idle') void autoCheck(false)
     }).then((d) => {
       dispose = d
     })
     return () => dispose?.()
   }, [autoCheck, beginUpdate])
 
-  if (!native || !open || !info) return null
+  if (!native || phase === 'idle') return null
+  const pct = progress.total > 0 ? Math.min(100, Math.round((progress.received / progress.total) * 100)) : 0
 
-  function dismiss() {
-    if (phase === 'downloading') return
-    if (info && phase !== 'installing') snoozeUpdate(info.latest, 24)
-    setOpen(false)
+  // Download e abertura do instalador acontecem sozinhos: apenas um aviso discreto, sem exigir toque
+  if ((phase === 'downloading' || phase === 'installing') && info) {
+    return (
+      <div className="fixed left-1/2 -translate-x-1/2 bottom-[calc(5.5rem+var(--nx-safe-bottom,0px))] z-[70] pointer-events-none px-4 w-full max-w-sm">
+        <div className="rounded-2xl border border-[#d6ff3f]/25 bg-[#0d1114]/95 backdrop-blur-xl px-4 py-3 shadow-lift">
+          <div className="flex items-center gap-2.5">
+            <Loader2 className="w-4 h-4 animate-spin text-[#d6ff3f] shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-white truncate">
+                {phase === 'downloading' ? `Baixando atualização v${info.latest}…` : `Abrindo instalador v${info.latest}…`}
+              </p>
+              <p className="text-[10px] text-nx-muted mt-0.5">
+                {phase === 'downloading'
+                  ? `${pct}%${progress.total > 0 ? ` · ${formatMB(progress.received)} de ${formatMB(progress.total)}` : ''}`
+                  : 'Confirme em Atualizar na tela do Android.'}
+              </p>
+            </div>
+          </div>
+          {phase === 'downloading' && (
+            <div className="mt-2 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+              <div className="h-full rounded-full bg-[#d6ff3f] transition-[width] duration-300" style={{ width: `${Math.max(4, pct)}%` }} />
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  if (!info) return null
+  const dismiss = () => {
+    snoozeUpdate(info.latest, 24)
     setPhase('idle')
   }
 
-  const lines = notesLines(info.notes)
-  const pct = progress.total > 0 ? Math.min(100, Math.round((progress.received / progress.total) * 100)) : 0
-
+  // Só aparece quando o Android exige uma ação (permissão de instalação) ou quando houve falha
   return (
-    <Modal open={open} onClose={dismiss} title="Nova versão disponível" subtitle={`v${info.latest} · você está na v${info.current}`}>
+    <Modal
+      open
+      onClose={dismiss}
+      title={phase === 'permission' ? 'Permitir atualização automática' : 'Atualização interrompida'}
+      subtitle={`v${info.latest} · você está na v${info.current}`}
+    >
       <div className="space-y-4">
-        <div className="flex items-start gap-3 p-3.5 rounded-xl bg-[#d6ff3f]/[0.06] border border-[#d6ff3f]/20">
-          <Smartphone className="w-5 h-5 text-[#d6ff3f] shrink-0 mt-0.5" />
-          <p className="text-xs text-nx-muted leading-relaxed">
-            Atualização automática do NUTRIX: o APK é baixado agora{info.size ? ` (${formatMB(info.size)})` : ''} e o instalador do Android abre em seguida. Você só confirma em <strong className="text-white">Atualizar</strong> — seus dados e sua sessão são mantidos.
-          </p>
-        </div>
-
-        {lines.length > 0 && (
-          <ul className="text-xs text-nx-muted space-y-1 leading-relaxed">
-            {lines.map((line, i) => (
-              <li key={i} className="flex gap-2">
-                <span className="text-[#d6ff3f]">•</span>
-                <span className="min-w-0 break-anywhere">{line}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {phase === 'downloading' && (
-          <div className="space-y-2">
-            <div className="h-2 rounded-full bg-white/[0.06] overflow-hidden">
-              <div className="h-full rounded-full bg-[#d6ff3f] transition-[width] duration-300" style={{ width: `${Math.max(4, pct)}%` }} />
-            </div>
-            <div className="flex items-center justify-between text-[11px] text-nx-muted font-mono-num">
-              <span className="inline-flex items-center gap-1.5">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#d6ff3f]" /> Baixando atualização…
-              </span>
-              <span>
-                {pct}%{progress.total > 0 ? ` · ${formatMB(progress.received)} de ${formatMB(progress.total)}` : ''}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {phase === 'installing' && (
-          <div className="p-3.5 rounded-xl bg-[#4ade80]/[0.08] border border-[#4ade80]/25 text-xs text-[#7ef0a6] leading-relaxed">
-            Instalador do Android aberto. Toque em <strong className="text-white">Atualizar</strong> para concluir — o app reinicia já na versão v{info.latest}.
-          </div>
-        )}
-
         {phase === 'permission' && (
-          <div className="space-y-3">
-            <div className="p-3.5 rounded-xl bg-[#f5b942]/[0.08] border border-[#f5b942]/25 text-xs text-[#f7c76a] leading-relaxed">
-              Para o NUTRIX instalar a atualização, ative <strong className="text-white">Instalar apps desconhecidos</strong> para ele nas configurações do Android. Ao voltar para o app, o download continua sozinho.
+          <>
+            <div className="flex items-start gap-3 p-3.5 rounded-xl bg-[#f5b942]/[0.08] border border-[#f5b942]/25 text-xs text-[#f7c76a] leading-relaxed">
+              <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5" />
+              <p>
+                Para o NUTRIX instalar atualizações sozinho, ative <strong className="text-white">Instalar apps desconhecidos</strong> para ele nas configurações do Android. Ao voltar para o app, o download e a instalação continuam automaticamente — você só confirma em <strong className="text-white">Atualizar</strong>.
+              </p>
             </div>
             <Button variant="primary" size="md" className="w-full" onClick={() => openInstallPermissionSettings()}>
               <ShieldAlert className="w-4 h-4" /> Permitir instalação
             </Button>
-          </div>
+          </>
         )}
-
         {phase === 'error' && (
-          <div className="space-y-3">
+          <>
             <div className="p-3.5 rounded-xl bg-[#f25555]/[0.08] border border-[#f25555]/25 text-xs text-[#ffb4b4] leading-relaxed">
               {error || 'Não foi possível baixar a atualização agora.'}
             </div>
             <Button variant="primary" size="md" className="w-full" onClick={() => beginUpdate(info)}>
               <RefreshCw className="w-4 h-4" /> Tentar novamente
             </Button>
-          </div>
+          </>
         )}
-
-        {phase !== 'downloading' && phase !== 'installing' && (
-          <button type="button" onClick={dismiss} className="w-full text-center text-xs text-nx-muted hover:text-white transition-colors py-1.5">
-            Agora não (lembrar amanhã)
-          </button>
-        )}
+        <button type="button" onClick={dismiss} className="w-full text-center text-xs text-nx-muted hover:text-white transition-colors py-1.5">
+          Agora não (lembrar amanhã)
+        </button>
       </div>
     </Modal>
   )

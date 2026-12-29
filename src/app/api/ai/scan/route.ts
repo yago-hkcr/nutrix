@@ -1,6 +1,6 @@
 import { guardApi } from '@/lib/server/guard'
 import { handleRouteError, jsonError, jsonOk, rateLimit, readJsonBody } from '@/lib/server/http'
-import { callAi, getAiStatus, toFriendlyAiError } from '@/lib/integrations/ai'
+import { callAi, getAiStatus, getPublicAiStatus, toFriendlyAiError } from '@/lib/integrations/ai'
 import { buildVisionSystemPrompt, buildVisionUserPrompt, isStrongExternalMatch, matchComponentToFoods, sanitizeVisionResponse } from '@/lib/nutrition/scanner-utils'
 import { getAllVisibleFoods, findFoodById } from '@/lib/db/food-repo'
 import { searchOffFoods } from '@/lib/integrations/openfoodfacts'
@@ -24,7 +24,7 @@ export async function POST(req: Request) {
 
     const aiStatus = getAiStatus()
     if (!aiStatus.configured) {
-      return jsonError(aiStatus.detail, 503, 'AI_NOT_CONFIGURED', { aiStatus })
+      return jsonError('Os recursos de IA ainda não estão ativos neste servidor.', 503, 'AI_NOT_CONFIGURED', { aiStatus: getPublicAiStatus() })
     }
 
     const body = await readJsonBody(req, 26 * 1024 * 1024)
@@ -142,15 +142,12 @@ export async function POST(req: Request) {
       warnings: Array.from(new Set(parsed.warnings)),
       overallNotes: parsed.overallNotes,
       totals,
-      provider: aiResult.provider,
-      model: aiResult.model,
-      usage: { promptTokens: aiResult.promptTokens, completionTokens: aiResult.completionTokens, totalTokens: aiResult.totalTokens },
       disclaimer:
         'Esta análise é uma ESTIMATIVA por visão computacional. Peso, óleos, molhos e ingredientes ocultos podem alterar significativamente os valores. Ajuste as quantidades e confirme antes de salvar.',
     })
   } catch (err) {
     const friendly = toFriendlyAiError(err)
-    return jsonError(friendly.message, friendly.status, friendly.code, friendly.statusInfo ? { aiStatus: friendly.statusInfo } : undefined)
+    return jsonError(friendly.message, friendly.status, friendly.code, friendly.statusInfo ? { aiStatus: getPublicAiStatus() } : undefined)
   }
 }
 

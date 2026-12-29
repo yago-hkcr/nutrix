@@ -207,6 +207,8 @@ export interface NutritionResult {
   clinicalFlags: string[]
   warnings: WarningItem[]
   explanations: string[]
+  /** Referências científicas usadas no cálculo (transparência metodológica). */
+  evidenceReferences?: string[]
 }
 
 export interface FoodItem {

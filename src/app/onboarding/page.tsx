@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, ArrowRight, Check, Info, Lock, ShieldAlert, Sparkles } from 'lucide-react'
-import { Button, Input, Select, Card, Badge, WarningBanner, Skeleton, useToast } from '@/components/ui'
+import { Button, Input, NumberField, Select, Card, Badge, WarningBanner, Skeleton, useToast } from '@/components/ui'
 import { NutrixLogo } from '@/components/brand'
 import { apiFetch } from '@/lib/client/api'
 import { calculateNutrition } from '@/lib/nutrition/engine'
@@ -275,7 +275,7 @@ export default function OnboardingPage() {
                 </div>
                 <div>
                   <label className="nx-label">Idade (anos)</label>
-                  <Input type="number" min={12} max={100} value={form.age} onChange={(e) => setForm({ ...form, age: Number(e.target.value) })} />
+                  <NumberField min={12} max={100} allowDecimal={false} value={form.age} onValueChange={(v) => setForm({ ...form, age: v })} />
                 </div>
                 <div>
                   <label className="nx-label">Sexo biológico (para constantes das equações)</label>
@@ -299,27 +299,17 @@ export default function OnboardingPage() {
                 </div>
                 <div>
                   <label className="nx-label">Altura {isImperial ? '(polegadas — ex: 70 = 5\'10")' : '(cm)'}</label>
-                  <Input
-                    type="number"
-                    step="0.1"
+                  <NumberField
                     value={isImperial ? Number(cmToInches(form.heightCm).toFixed(1)) : form.heightCm}
-                    onChange={(e) => {
-                      const v = Number(e.target.value)
-                      setForm({ ...form, heightCm: isImperial ? Math.round(inchesToCm(v) * 10) / 10 : v })
-                    }}
+                    onValueChange={(v) => setForm({ ...form, heightCm: isImperial ? Math.round(inchesToCm(v) * 10) / 10 : v })}
                   />
                   {isImperial && <p className="text-[11px] text-nx-dim mt-1">Equivale a {form.heightCm} cm</p>}
                 </div>
                 <div>
                   <label className="nx-label">Peso atual {isImperial ? '(lb)' : '(kg)'}</label>
-                  <Input
-                    type="number"
-                    step="0.1"
+                  <NumberField
                     value={isImperial ? Number(kgToLb(form.weightKg).toFixed(1)) : form.weightKg}
-                    onChange={(e) => {
-                      const v = Number(e.target.value)
-                      setForm({ ...form, weightKg: isImperial ? Math.round(lbToKg(v) * 10) / 10 : v })
-                    }}
+                    onValueChange={(v) => setForm({ ...form, weightKg: isImperial ? Math.round(lbToKg(v) * 10) / 10 : v })}
                   />
                   {isImperial && <p className="text-[11px] text-nx-dim mt-1">Equivale a {form.weightKg} kg</p>}
                 </div>
@@ -422,7 +412,7 @@ export default function OnboardingPage() {
                 </div>
                 <div>
                   <label className="nx-label">Duração média por treino (min)</label>
-                  <Input type="number" min={5} max={360} value={form.avgWorkoutDurationMin} onChange={(e) => setForm({ ...form, avgWorkoutDurationMin: Number(e.target.value) })} />
+                  <NumberField min={5} max={360} allowDecimal={false} value={form.avgWorkoutDurationMin} onValueChange={(v) => setForm({ ...form, avgWorkoutDurationMin: v })} />
                 </div>
                 <div>
                   <label className="nx-label">Intensidade habitual</label>

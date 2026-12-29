@@ -27,9 +27,9 @@ function L(
   fat: number,
   servingG: number,
   servingLabel: string,
-  extra: Partial<SeedFood> & { tags?: string[] } = {},
+  extra: Partial<SeedFood> & { tags?: string[]; natural?: boolean } = {},
 ): SeedFood {
-  const { tags, ...rest } = extra
+  const { tags, natural, ...rest } = extra
   return {
     source: 'LABEL',
     external_id: `LABEL-${slug(name)}`,
@@ -44,7 +44,7 @@ function L(
     serving_label: servingLabel,
     unit_weight_g: servingG,
     prep_state: 'processed',
-    tags: ['industrializado', ...(tags ?? [])],
+    tags: natural ? [...(tags ?? [])] : ['industrializado', ...(tags ?? [])],
     reference_label: 'Rótulo do fabricante (informação nutricional por 100 g/ml)',
     ...rest,
   }
@@ -264,4 +264,89 @@ export const LABEL_SEED: SeedFood[] = [
   L('My Whey Integralmédica (pó)', 'Integralmédica', 'supplements', 380, 52.5, 30, 5, 30, '1 dose (30 g)', { sodium_mg_100g: 150, prep_state: 'dry', tags: ['suplemento', 'whey'], allergens: ['leite', 'lactose', 'soja'], portions: [{ label: '1 dose (30 g)', weight_g: 30 }] }),
   L('Barra de proteína Nutrata Havanna Dulce de Leche', 'Nutrata', 'supplements', 420, 27.5, 40, 16.3, 40, '1 barra (40 g)', { sodium_mg_100g: 220, prep_state: 'processed', tags: ['suplemento', 'barra'], allergens: ['leite', 'lactose', 'soja'], portions: [{ label: '1 barra (40 g)', weight_g: 40 }] }),
   L('Barra de proteína Best Whey Cookies & Cream', 'Best Whey', 'supplements', 392, 26.5, 38.8, 20.2, 40, '1 barra (40 g)', { sodium_mg_100g: 230, prep_state: 'processed', tags: ['suplemento', 'barra'], allergens: ['leite', 'lactose', 'soja', 'gluten'], portions: [{ label: '1 barra (40 g)', weight_g: 40 }] }),
+
+  // ===== Pães e derivados: outras marcas e versões =====
+  L('Pão Pullman Integral 100%', 'Pullman', 'processed', 234, 12.5, 40, 2.8, 25, '1 fatia (25 g)', { fiber_100g: 7.5, sodium_mg_100g: 400, prep_state: 'baked', tags: ['pao', 'padaria'], allergens: ['gluten'], portions: [{ label: '1 fatia (25 g)', weight_g: 25 }, { label: '2 fatias (50 g)', weight_g: 50 }] }),
+  L('Pão Pullman Sem Casca', 'Pullman', 'processed', 270, 8.5, 52, 3, 25, '1 fatia (25 g)', { sodium_mg_100g: 470, prep_state: 'baked', tags: ['pao', 'padaria'], allergens: ['gluten'], portions: [{ label: '1 fatia (25 g)', weight_g: 25 }, { label: '2 fatias (50 g)', weight_g: 50 }] }),
+  L('Pão Pullman Artesano Integral', 'Pullman', 'processed', 240, 9.5, 44, 2.8, 25, '1 fatia (25 g)', { fiber_100g: 6, sodium_mg_100g: 420, prep_state: 'baked', tags: ['pao', 'padaria'], allergens: ['gluten'], portions: [{ label: '1 fatia (25 g)', weight_g: 25 }, { label: '2 fatias (50 g)', weight_g: 50 }] }),
+  L('Pão de hambúrguer Pullman com gergelim', 'Pullman', 'processed', 288, 10.5, 50, 4.5, 50, '1 unidade (50 g)', { sodium_mg_100g: 430, prep_state: 'baked', tags: ['pao', 'padaria'], allergens: ['gluten', 'gergelim'], portions: [{ label: '1 unidade (50 g)', weight_g: 50 }] }),
+  L('Pão de forma integral Nutrella 100% Integral', 'Nutrella', 'processed', 248, 12, 40, 3.2, 25, '1 fatia (25 g)', { fiber_100g: 7, sodium_mg_100g: 400, prep_state: 'baked', tags: ['pao', 'padaria'], allergens: ['gluten'], portions: [{ label: '1 fatia (25 g)', weight_g: 25 }, { label: '2 fatias (50 g)', weight_g: 50 }] }),
+  L('Pão de forma branco Nutrella', 'Nutrella', 'processed', 265, 8.3, 50, 3, 25, '1 fatia (25 g)', { sodium_mg_100g: 460, prep_state: 'baked', tags: ['pao', 'padaria'], allergens: ['gluten'], portions: [{ label: '1 fatia (25 g)', weight_g: 25 }, { label: '2 fatias (50 g)', weight_g: 50 }] }),
+  L('Pão de forma branco Seven Boys', 'Seven Boys', 'processed', 272, 8.2, 52, 3, 25, '1 fatia (25 g)', { sodium_mg_100g: 470, prep_state: 'baked', tags: ['pao', 'padaria'], allergens: ['gluten'], portions: [{ label: '1 fatia (25 g)', weight_g: 25 }, { label: '2 fatias (50 g)', weight_g: 50 }] }),
+  L('Pão Seven Boys Artesanal Integral', 'Seven Boys', 'processed', 235, 10, 42, 3, 25, '1 fatia (25 g)', { fiber_100g: 6, sodium_mg_100g: 420, prep_state: 'baked', tags: ['pao', 'padaria'], allergens: ['gluten'], portions: [{ label: '1 fatia (25 g)', weight_g: 25 }, { label: '2 fatias (50 g)', weight_g: 50 }] }),
+  L('Pão de forma integral Bauducco', 'Bauducco', 'processed', 250, 11, 42, 3.2, 25, '1 fatia (25 g)', { fiber_100g: 6.5, sodium_mg_100g: 410, prep_state: 'baked', tags: ['pao', 'padaria'], allergens: ['gluten'], portions: [{ label: '1 fatia (25 g)', weight_g: 25 }, { label: '2 fatias (50 g)', weight_g: 50 }] }),
+  L('Pão de forma branco Bauducco', 'Bauducco', 'processed', 268, 8.5, 51, 3, 25, '1 fatia (25 g)', { sodium_mg_100g: 460, prep_state: 'baked', tags: ['pao', 'padaria'], allergens: ['gluten'], portions: [{ label: '1 fatia (25 g)', weight_g: 25 }, { label: '2 fatias (50 g)', weight_g: 50 }] }),
+  L('Pão de forma integral Wickbold Sem Casca', 'Wickbold', 'processed', 245, 11, 42, 3, 25, '1 fatia (25 g)', { fiber_100g: 6, sodium_mg_100g: 400, prep_state: 'baked', tags: ['pao', 'padaria'], allergens: ['gluten'], portions: [{ label: '1 fatia (25 g)', weight_g: 25 }, { label: '2 fatias (50 g)', weight_g: 50 }] }),
+  L('Pão de batata (padaria)', 'Padaria', 'ready_meals', 280, 7, 45, 7, 60, '1 unidade (60 g)', { sodium_mg_100g: 400, prep_state: 'baked', tags: ['pao', 'padaria', 'lanche'], allergens: ['gluten', 'leite', 'ovo'], portions: [{ label: '1 unidade (60 g)', weight_g: 60 }] }),
+  L('Pão de hot dog', 'Padaria', 'processed', 290, 8.5, 52, 5, 45, '1 unidade (45 g)', { sodium_mg_100g: 450, prep_state: 'baked', tags: ['pao', 'padaria'], allergens: ['gluten'], portions: [{ label: '1 unidade (45 g)', weight_g: 45 }] }),
+  L('Pão sírio (pão árabe)', 'Padaria', 'processed', 275, 9, 55, 2, 60, '1 unidade (60 g)', { sodium_mg_100g: 420, prep_state: 'baked', tags: ['pao', 'padaria'], allergens: ['gluten'], portions: [{ label: '1 unidade (60 g)', weight_g: 60 }] }),
+
+  // ===== Ovos e derivados =====
+  L('Ovo de galinha mexido', 'Caseiro', 'eggs', 166, 10.5, 1.6, 12.5, 100, '2 ovos mexidos (100 g)', { sodium_mg_100g: 150, prep_state: 'cooked', tags: ['ovo', 'cafe_da_manha', 'lanche'], allergens: ['ovo'], reference_label: 'TACO 4ª ed. (NEPA/UNICAMP)', portions: [{ label: '1 ovo (50 g)', weight_g: 50 }, { label: '2 ovos (100 g)', weight_g: 100 }], natural: true }),
+  L('Ovo de codorna cozido', 'Caseiro', 'eggs', 158, 13, 0.4, 11, 10, '1 unidade (10 g)', { sodium_mg_100g: 130, prep_state: 'cooked', tags: ['ovo', 'lanche'], allergens: ['ovo'], portions: [{ label: '1 unidade (10 g)', weight_g: 10 }, { label: '5 unidades (50 g)', weight_g: 50 }], natural: true }),
+  L('Clara de ovo cozida', 'Caseiro', 'eggs', 52, 10.9, 0.7, 0.2, 33, '1 clara (33 g)', { sodium_mg_100g: 160, prep_state: 'cooked', tags: ['ovo', 'cafe_da_manha'], allergens: ['ovo'], portions: [{ label: '1 clara (33 g)', weight_g: 33 }, { label: '3 claras (100 g)', weight_g: 100 }], natural: true }),
+  L('Gema de ovo cozida', 'Caseiro', 'eggs', 322, 15.9, 3.6, 26.5, 17, '1 gema (17 g)', { sodium_mg_100g: 50, prep_state: 'cooked', tags: ['ovo'], allergens: ['ovo'], portions: [{ label: '1 gema (17 g)', weight_g: 17 }, { label: '3 gemas (51 g)', weight_g: 51 }], natural: true }),
+  L('Ovo pochê', 'Caseiro', 'eggs', 143, 12.6, 0.7, 9.5, 50, '1 unidade (50 g)', { sodium_mg_100g: 150, prep_state: 'cooked', tags: ['ovo', 'cafe_da_manha'], allergens: ['ovo'], portions: [{ label: '1 unidade (50 g)', weight_g: 50 }, { label: '2 unidades (100 g)', weight_g: 100 }], natural: true }),
+  L('Ovo caipira cozido', 'Caseiro', 'eggs', 150, 12.8, 0.8, 10.2, 50, '1 unidade (50 g)', { sodium_mg_100g: 140, prep_state: 'cooked', tags: ['ovo', 'cafe_da_manha'], allergens: ['ovo'], portions: [{ label: '1 unidade (50 g)', weight_g: 50 }, { label: '2 unidades (100 g)', weight_g: 100 }], natural: true }),
+  L('Omelete simples (2 ovos)', 'Caseiro', 'eggs', 168, 11, 1.2, 13, 120, '1 omelete (120 g)', { sodium_mg_100g: 180, prep_state: 'cooked', tags: ['ovo', 'cafe_da_manha', 'lanche'], allergens: ['ovo'], portions: [{ label: '1 omelete (120 g)', weight_g: 120 }], natural: true }),
+  L('Omelete de queijo', 'Caseiro', 'eggs', 215, 14, 2, 16.5, 130, '1 omelete (130 g)', { sodium_mg_100g: 320, prep_state: 'cooked', tags: ['ovo', 'cafe_da_manha', 'lanche'], allergens: ['ovo', 'leite', 'lactose'], portions: [{ label: '1 omelete (130 g)', weight_g: 130 }], natural: true }),
+
+  // ===== Salgados de padaria e lanchonete =====
+  L('Coxinha de frango com Catupiry', 'Salgados', 'ready_meals', 270, 9.5, 24, 15, 90, '1 unidade (90 g)', { sodium_mg_100g: 480, prep_state: 'fried', tags: ['salgado', 'lanche'], allergens: ['gluten', 'leite', 'ovo'], portions: [{ label: '1 unidade (90 g)', weight_g: 90 }] }),
+  L('Pastel de queijo', 'Salgados', 'ready_meals', 310, 9, 30, 17.5, 100, '1 unidade (100 g)', { sodium_mg_100g: 520, prep_state: 'fried', tags: ['salgado', 'lanche'], allergens: ['gluten', 'leite'], portions: [{ label: '1 unidade (100 g)', weight_g: 100 }] }),
+  L('Pastel de frango', 'Salgados', 'ready_meals', 290, 10, 28, 15.5, 100, '1 unidade (100 g)', { sodium_mg_100g: 510, prep_state: 'fried', tags: ['salgado', 'lanche'], allergens: ['gluten'], portions: [{ label: '1 unidade (100 g)', weight_g: 100 }] }),
+  L('Pastel de pizza', 'Salgados', 'ready_meals', 300, 9, 30, 16, 100, '1 unidade (100 g)', { sodium_mg_100g: 560, prep_state: 'fried', tags: ['salgado', 'lanche'], allergens: ['gluten', 'leite'], portions: [{ label: '1 unidade (100 g)', weight_g: 100 }] }),
+  L('Kibe assado', 'Salgados', 'ready_meals', 230, 11, 22, 11, 80, '1 unidade (80 g)', { sodium_mg_100g: 480, prep_state: 'baked', tags: ['salgado', 'lanche'], allergens: ['gluten'], portions: [{ label: '1 unidade (80 g)', weight_g: 80 }] }),
+  L('Kibe frito', 'Salgados', 'ready_meals', 280, 11, 24, 16, 80, '1 unidade (80 g)', { sodium_mg_100g: 500, prep_state: 'fried', tags: ['salgado', 'lanche'], allergens: ['gluten'], portions: [{ label: '1 unidade (80 g)', weight_g: 80 }] }),
+  L('Esfiha de carne', 'Salgados', 'ready_meals', 250, 10, 28, 10, 90, '1 unidade (90 g)', { sodium_mg_100g: 460, prep_state: 'baked', tags: ['salgado', 'lanche', 'fast_food'], allergens: ['gluten'], portions: [{ label: '1 unidade (90 g)', weight_g: 90 }] }),
+  L('Esfiha de queijo', 'Salgados', 'ready_meals', 260, 9, 30, 11, 90, '1 unidade (90 g)', { sodium_mg_100g: 480, prep_state: 'baked', tags: ['salgado', 'lanche', 'fast_food'], allergens: ['gluten', 'leite'], portions: [{ label: '1 unidade (90 g)', weight_g: 90 }] }),
+  L('Empada de frango', 'Salgados', 'ready_meals', 300, 9, 30, 16, 80, '1 unidade (80 g)', { sodium_mg_100g: 480, prep_state: 'baked', tags: ['salgado', 'lanche'], allergens: ['gluten', 'leite'], portions: [{ label: '1 unidade (80 g)', weight_g: 80 }] }),
+  L('Enroladinho de salsicha', 'Salgados', 'ready_meals', 290, 9, 28, 15.5, 60, '1 unidade (60 g)', { sodium_mg_100g: 540, prep_state: 'baked', tags: ['salgado', 'lanche'], allergens: ['gluten', 'leite', 'ovo'], portions: [{ label: '1 unidade (60 g)', weight_g: 60 }] }),
+  L('Rissole de queijo', 'Salgados', 'ready_meals', 280, 8, 30, 14, 60, '1 unidade (60 g)', { sodium_mg_100g: 500, prep_state: 'fried', tags: ['salgado', 'lanche'], allergens: ['gluten', 'leite'], portions: [{ label: '1 unidade (60 g)', weight_g: 60 }] }),
+  L('Croissant simples', 'Padaria', 'ready_meals', 406, 8.2, 45.8, 21, 60, '1 unidade (60 g)', { sodium_mg_100g: 420, prep_state: 'baked', tags: ['lanche', 'padaria'], allergens: ['gluten', 'leite'], portions: [{ label: '1 unidade (60 g)', weight_g: 60 }] }),
+  L('Croissant de presunto e queijo', 'Padaria', 'ready_meals', 330, 11, 30, 18, 90, '1 unidade (90 g)', { sodium_mg_100g: 560, prep_state: 'baked', tags: ['lanche', 'padaria', 'salgado'], allergens: ['gluten', 'leite'], portions: [{ label: '1 unidade (90 g)', weight_g: 90 }] }),
+  L('Bolinha de queijo', 'Salgados', 'ready_meals', 300, 8, 32, 15, 25, '1 unidade (25 g)', { sodium_mg_100g: 480, prep_state: 'fried', tags: ['salgado', 'lanche'], allergens: ['gluten', 'leite'], portions: [{ label: '1 unidade (25 g)', weight_g: 25 }, { label: '4 unidades (100 g)', weight_g: 100 }] }),
+  L('Bolinho de bacalhau', 'Salgados', 'ready_meals', 280, 12, 18, 17, 30, '1 unidade (30 g)', { sodium_mg_100g: 520, prep_state: 'fried', tags: ['salgado', 'lanche'], allergens: ['gluten', 'ovo', 'peixe'], portions: [{ label: '1 unidade (30 g)', weight_g: 30 }, { label: '3 unidades (90 g)', weight_g: 90 }] }),
+  L('Cachorro-quente completo', 'Lanchonete', 'ready_meals', 290, 11, 26, 15, 180, '1 unidade (180 g)', { sodium_mg_100g: 620, prep_state: 'prepared', tags: ['fast_food', 'lanche'], allergens: ['gluten', 'leite', 'ovo'], portions: [{ label: '1 unidade (180 g)', weight_g: 180 }] }),
+  L('Sanduíche natural de frango', 'Lanchonete', 'ready_meals', 190, 13, 20, 6, 150, '1 unidade (150 g)', { sodium_mg_100g: 480, prep_state: 'prepared', tags: ['lanche'], allergens: ['gluten', 'ovo', 'leite'], portions: [{ label: '1 unidade (150 g)', weight_g: 150 }] }),
+
+  // ===== Fast food: outras redes =====
+  L('McChicken (McDonald\'s)', 'McDonald\'s', 'ready_meals', 250, 11, 25, 11.5, 165, '1 sanduíche (165 g)', { sodium_mg_100g: 480, prep_state: 'prepared', tags: FAST, allergens: ['gluten', 'ovo'], portions: [{ label: '1 sanduíche (165 g)', weight_g: 165 }] }),
+  L('Quarteirão (McDonald\'s)', 'McDonald\'s', 'ready_meals', 255, 15, 18, 14, 200, '1 sanduíche (200 g)', { sodium_mg_100g: 520, prep_state: 'prepared', tags: FAST, allergens: ['gluten', 'leite'], portions: [{ label: '1 sanduíche (200 g)', weight_g: 200 }] }),
+  L('McFish (McDonald\'s)', 'McDonald\'s', 'ready_meals', 260, 11, 24, 13, 140, '1 sanduíche (140 g)', { sodium_mg_100g: 500, prep_state: 'prepared', tags: FAST, allergens: ['gluten', 'peixe', 'ovo'], portions: [{ label: '1 sanduíche (140 g)', weight_g: 140 }] }),
+  L('Casquinha de sorvete (McDonald\'s)', 'McDonald\'s', 'processed', 180, 4, 30, 5, 90, '1 unidade (90 g)', { sugars_100g: 24, sodium_mg_100g: 70, prep_state: 'prepared', tags: ['sorvete', 'doce'], allergens: ['leite', 'lactose', 'gluten'], portions: [{ label: '1 unidade (90 g)', weight_g: 90 }] }),
+  L('Whopper Duplo (Burger King)', 'Burger King', 'ready_meals', 275, 14, 15, 17, 350, '1 sanduíche (350 g)', { sodium_mg_100g: 430, prep_state: 'prepared', tags: FAST, allergens: ['gluten', 'leite', 'gergelim'], portions: [{ label: '1 sanduíche (350 g)', weight_g: 350 }] }),
+  L('Chicken Crispy (Burger King)', 'Burger King', 'ready_meals', 240, 11, 20, 13, 180, '1 sanduíche (180 g)', { sodium_mg_100g: 480, prep_state: 'prepared', tags: FAST, allergens: ['gluten'], portions: [{ label: '1 sanduíche (180 g)', weight_g: 180 }] }),
+  L('Esfiha de carne (Habib\'s)', 'Habib\'s', 'ready_meals', 240, 9, 28, 10, 90, '1 unidade (90 g)', { sodium_mg_100g: 460, prep_state: 'baked', tags: FAST, allergens: ['gluten'], portions: [{ label: '1 unidade (90 g)', weight_g: 90 }] }),
+  L('Esfiha de queijo (Habib\'s)', 'Habib\'s', 'ready_meals', 250, 8, 30, 11, 90, '1 unidade (90 g)', { sodium_mg_100g: 480, prep_state: 'baked', tags: FAST, allergens: ['gluten', 'leite'], portions: [{ label: '1 unidade (90 g)', weight_g: 90 }] }),
+  L('Sanduíche Subway Frango Teriyaki (15 cm)', 'Subway', 'ready_meals', 190, 11, 24, 5, 220, '1 sanduíche (220 g)', { sodium_mg_100g: 450, prep_state: 'prepared', tags: FAST, allergens: ['gluten', 'soja'], portions: [{ label: '1 sanduíche 15 cm (220 g)', weight_g: 220 }] }),
+  L('Frango frito KFC (tulipa)', 'KFC', 'ready_meals', 290, 19, 10, 19, 100, '1 pedaço (100 g)', { sodium_mg_100g: 620, prep_state: 'fried', tags: FAST, allergens: ['gluten', 'leite'], portions: [{ label: '1 pedaço (100 g)', weight_g: 100 }, { label: '2 pedaços (200 g)', weight_g: 200 }] }),
+  L('Milk shake Ovomaltine (Bob\'s) 300 ml', 'Bob\'s', 'beverages', 130, 3.2, 20, 4, 300, '1 copo (300 ml)', { sugars_100g: 17, sodium_mg_100g: 60, prep_state: 'prepared', tags: ['bebida', 'doce'], allergens: ['leite', 'lactose'], portions: [{ label: '1 copo (300 ml)', weight_g: 300 }] }),
+
+  // ===== Salgadinhos e petiscos: mais sabores e marcas =====
+  L('Salgadinho Doritos Sweet Chili', 'Doritos', 'processed', 498, 6.2, 58, 26.5, 45, '1 porção (45 g)', { sodium_mg_100g: 640, tags: SNACK, allergens: ['milho'], portions: [{ label: '1 porção (45 g)', weight_g: 45 }, { label: '1 pacote (140 g)', weight_g: 140 }] }),
+  L('Salgadinho Cheetos Puffs', 'Cheetos', 'processed', 560, 6, 54, 35, 40, '1 porção (40 g)', { sodium_mg_100g: 760, tags: SNACK, allergens: ['leite'], portions: [{ label: '1 porção (40 g)', weight_g: 40 }] }),
+  L('Salgadinho Fandangos Queijo', 'Fandangos', 'processed', 470, 6, 60, 23, 40, '1 porção (40 g)', { sodium_mg_100g: 720, tags: SNACK, allergens: ['milho', 'leite'], portions: [{ label: '1 porção (40 g)', weight_g: 40 }] }),
+  L('Salgadinho Torcida Onion Rings', 'Torcida', 'processed', 480, 6, 56, 26, 40, '1 porção (40 g)', { sodium_mg_100g: 700, tags: SNACK, allergens: ['trigo'], portions: [{ label: '1 porção (40 g)', weight_g: 40 }] }),
+  L('Salgadinho Sensações Elma Chips', 'Elma Chips', 'processed', 520, 6, 52, 32, 40, '1 porção (40 g)', { sodium_mg_100g: 680, tags: SNACK, allergens: ['leite'], portions: [{ label: '1 porção (40 g)', weight_g: 40 }] }),
+  L('Batata Pringles Cebola', 'Pringles', 'processed', 530, 5, 52, 33, 40, '1 porção (40 g)', { sodium_mg_100g: 600, tags: SNACK, portions: [{ label: '1 porção (40 g)', weight_g: 40 }] }),
+  L('Batata Lay\'s Rustic Páprica', 'Lay\'s', 'processed', 540, 6, 52, 34, 40, '1 porção (40 g)', { sodium_mg_100g: 620, tags: SNACK, portions: [{ label: '1 porção (40 g)', weight_g: 40 }] }),
+  L('Amendoim japonês', 'Dori', 'processed', 500, 22, 42, 27, 30, '1 punhado (30 g)', { sodium_mg_100g: 320, tags: ['salgadinho', 'snack', 'oleaginosa'], allergens: ['amendoim', 'trigo', 'soja'], portions: [{ label: '1 punhado (30 g)', weight_g: 30 }, { label: '1 pacote (80 g)', weight_g: 80 }] }),
+  L('Pipoca de micro-ondas (Yoki)', 'Yoki', 'processed', 480, 7, 55, 25, 100, '1 pacote (100 g)', { sodium_mg_100g: 520, fiber_100g: 8, prep_state: 'prepared', tags: ['salgadinho', 'snack', 'lanche'], allergens: ['milho'], portions: [{ label: '1 pacote (100 g)', weight_g: 100 }] }),
+
+  // ===== Laticínios e outras marcas =====
+  L('Leite integral Parmalat', 'Parmalat', 'dairy', 60, 3.2, 4.7, 3.3, 200, '1 copo (200 ml)', { sugars_100g: 4.7, sodium_mg_100g: 50, tags: ['leite', 'laticinio', 'bebida'], allergens: ['leite', 'lactose'], portions: [{ label: '1 copo (200 ml)', weight_g: 200 }, { label: '1 caixa (1 L)', weight_g: 1000 }] }),
+  L('Leite integral Itambé', 'Itambé', 'dairy', 61, 3.2, 4.8, 3.4, 200, '1 copo (200 ml)', { sugars_100g: 4.8, sodium_mg_100g: 50, tags: ['leite', 'laticinio', 'bebida'], allergens: ['leite', 'lactose'], portions: [{ label: '1 copo (200 ml)', weight_g: 200 }] }),
+  L('Leite desnatado Piracanjuba', 'Piracanjuba', 'dairy', 35, 3.3, 4.8, 0.2, 200, '1 copo (200 ml)', { sugars_100g: 4.8, sodium_mg_100g: 50, tags: ['leite', 'laticinio', 'bebida'], allergens: ['leite', 'lactose'], portions: [{ label: '1 copo (200 ml)', weight_g: 200 }] }),
+  L('Requeijão cremoso Poços de Caldas', 'Poços de Caldas', 'dairy', 258, 10, 3, 23.5, 30, '1 colher de sopa (30 g)', { sodium_mg_100g: 480, tags: ['queijo', 'laticinio', 'molho'], allergens: ['leite', 'lactose'], portions: [{ label: '1 colher de sopa (30 g)', weight_g: 30 }] }),
+  L('Queijo prato fatiado Polenghi', 'Polenghi', 'dairy', 330, 22, 1.5, 26, 20, '1 fatia (20 g)', { sodium_mg_100g: 560, tags: ['queijo', 'laticinio'], allergens: ['leite', 'lactose'], portions: [{ label: '1 fatia (20 g)', weight_g: 20 }] }),
+  L('Queijo mussarela fatiado Scala', 'Scala', 'dairy', 300, 22, 3, 22.5, 20, '1 fatia (20 g)', { sodium_mg_100g: 520, tags: ['queijo', 'laticinio'], allergens: ['leite', 'lactose'], portions: [{ label: '1 fatia (20 g)', weight_g: 20 }] }),
+  L('Manteiga com sal Itambé', 'Itambé', 'dairy', 730, 0.5, 0.6, 81, 10, '1 colher de chá (10 g)', { sodium_mg_100g: 580, tags: ['manteiga', 'laticinio'], allergens: ['leite', 'lactose'], portions: [{ label: '1 colher de chá (10 g)', weight_g: 10 }, { label: '1 ponta de faca (5 g)', weight_g: 5 }] }),
+  L('Peito de peru defumado Sadia', 'Sadia', 'processed', 95, 18, 1.5, 2, 30, '3 fatias (30 g)', { sodium_mg_100g: 780, tags: ['embutido', 'frios'], allergens: ['soja'], portions: [{ label: '3 fatias (30 g)', weight_g: 30 }] }),
+  L('Iogurte natural desnatado Itambé', 'Itambé', 'dairy', 42, 4.2, 5.8, 0.2, 170, '1 pote (170 g)', { sugars_100g: 5.8, sodium_mg_100g: 50, tags: ['iogurte', 'laticinio'], allergens: ['leite', 'lactose'], portions: [{ label: '1 pote (170 g)', weight_g: 170 }] }),
+  L('Iogurte grego natural Danone', 'Danone', 'dairy', 110, 5, 12, 4.5, 100, '1 pote (100 g)', { sugars_100g: 11, sodium_mg_100g: 45, tags: ['iogurte', 'laticinio'], allergens: ['leite', 'lactose'], portions: [{ label: '1 pote (100 g)', weight_g: 100 }] }),
+  L('Iogurte YoPRO Natural (Danone)', 'Danone', 'dairy', 58, 10, 4, 0.7, 250, '1 pote (250 g)', { sugars_100g: 3.5, sodium_mg_100g: 55, tags: ['iogurte', 'laticinio', 'proteico'], allergens: ['leite', 'lactose'], portions: [{ label: '1 pote (250 g)', weight_g: 250 }] }),
+  L('Barra de cereal Nutry Banana', 'Nutry', 'processed', 390, 5, 78, 7, 25, '1 unidade (25 g)', { sugars_100g: 30, fiber_100g: 4, sodium_mg_100g: 180, prep_state: 'processed', tags: ['doce', 'lanche', 'cereal'], allergens: ['gluten', 'aveia', 'leite'], portions: [{ label: '1 unidade (25 g)', weight_g: 25 }] }),
+  L('Whey concentrado Growth Supplements (pó)', 'Growth Supplements', 'supplements', 415, 77, 9, 8, 30, '1 dose (30 g)', { sodium_mg_100g: 180, prep_state: 'dry', tags: ['suplemento', 'whey'], allergens: ['leite', 'lactose', 'soja'], portions: [{ label: '1 dose (30 g)', weight_g: 30 }] }),
+
 ]

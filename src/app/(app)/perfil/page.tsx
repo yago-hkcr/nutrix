@@ -145,6 +145,25 @@ export default function ProfilePage() {
             </div>
           </div>
           <p className="text-xs text-nx-muted leading-relaxed">{currentGoal.breakdown?.bmrExplanation}</p>
+          {Array.isArray(currentGoal.breakdown?.explanations) && currentGoal.breakdown.explanations.length > 0 && (
+            <ul className="text-xs text-nx-muted space-y-1.5 leading-relaxed">
+              {currentGoal.breakdown.explanations.slice(0, 6).map((ex: string, i: number) => (
+                <li key={i} className="flex gap-2"><span className="text-[#d4ff3f]">•</span><span>{ex}</span></li>
+              ))}
+            </ul>
+          )}
+          {Array.isArray(currentGoal.breakdown?.evidenceReferences) && currentGoal.breakdown.evidenceReferences.length > 0 ? (
+            <details className="text-xs text-nx-muted">
+              <summary className="cursor-pointer text-[#d4ff3f] font-medium">Estudos e diretrizes usados no cálculo ({currentGoal.breakdown.evidenceReferences.length})</summary>
+              <ul className="mt-2 space-y-1.5 leading-relaxed">
+                {currentGoal.breakdown.evidenceReferences.map((ref: string, i: number) => (
+                  <li key={i} className="flex gap-2"><span className="text-nx-dim font-mono-num">{i + 1}.</span><span>{ref}</span></li>
+                ))}
+              </ul>
+            </details>
+          ) : (
+            <p className="text-[11px] text-nx-dim">Metodologia alinhada às diretrizes ISSN (2017/2018), ACSM/AND/DC (2016), IOC REDs (2023) e WHO (2023). Salve o perfil novamente para gerar as referências detalhadas.</p>
+          )}
         </Card>
       )}
 

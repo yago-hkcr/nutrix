@@ -1,6 +1,6 @@
 'use client'
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CheckCircle2, AlertCircle, Info, X, AlertTriangle, Loader2 } from 'lucide-react'
 
@@ -71,6 +71,90 @@ export function Button({
 
 export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cn('nx-input', className)} />
+}
+
+/**
+ * Campo numérico controlado que permite apagar o valor por completo (corrige o "0 preso":
+ * ao apagar "200" o campo fica vazio e aceita o próximo número normalmente).
+ * Mantém um texto local durante a digitação, aceita vírgula ou ponto como separador decimal
+ * e normaliza (com limites min/max) ao sair do campo. O valor externo sincroniza quando muda.
+ */
+export function NumberField({
+  value,
+  onValueChange,
+  min,
+  max,
+  allowDecimal = true,
+  emptyValue,
+  className,
+  onBlur,
+  onFocus,
+  ...props
+}: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'> & {
+  value: number | null | undefined
+  onValueChange: (value: number) => void
+  min?: number
+  max?: number
+  allowDecimal?: boolean
+  /** Valor assumido quando o campo é deixado vazio (padrão: min ?? 0). */
+  emptyValue?: number
+}) {
+  const fmt = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? '' : String(v))
+  const [text, setText] = useState(fmt(value))
+  const focusedRef = useRef(false)
+
+  useEffect(() => {
+    if (focusedRef.current) return
+    setText(fmt(value))
+  }, [value])
+
+  function clamp(n: number): number {
+    let v = n
+    if (min !== undefined && v < min) v = min
+    if (max !== undefined && v > max) v = max
+    return v
+  }
+
+  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
+    let raw = e.target.value
+    raw = allowDecimal ? raw.replace(/[^\d.,]/g, '') : raw.replace(/[^\d]/g, '')
+    if (allowDecimal) {
+      const firstSep = raw.search(/[.,]/)
+      if (firstSep >= 0) raw = raw.slice(0, firstSep + 1) + raw.slice(firstSep + 1).replace(/[.,]/g, '')
+    }
+    setText(raw)
+    const normalized = raw.replace(',', '.')
+    if (normalized === '' || normalized === '.') return
+    const n = Number(normalized)
+    if (Number.isFinite(n)) onValueChange(clamp(n))
+  }
+
+  function handleBlur(e: React.FocusEvent<HTMLInputElement>) {
+    focusedRef.current = false
+    const normalized = text.replace(',', '.').trim()
+    const fallback = emptyValue ?? min ?? 0
+    const n = normalized === '' || normalized === '.' ? fallback : Number(normalized)
+    const v = clamp(Number.isFinite(n) ? n : fallback)
+    setText(String(v))
+    if (v !== value) onValueChange(v)
+    onBlur?.(e)
+  }
+
+  return (
+    <input
+      {...props}
+      type="text"
+      inputMode={allowDecimal ? 'decimal' : 'numeric'}
+      value={text}
+      onChange={handleChange}
+      onFocus={(e) => {
+        focusedRef.current = true
+        onFocus?.(e)
+      }}
+      onBlur={handleBlur}
+      className={cn('nx-input', className)}
+    />
+  )
 }
 
 export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {

@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { useSession } from '@/components/shell'
-import { Badge, Button, Card, EmptyState, Input, Modal, PageSkeleton, PrepBadge, ProgressBar, Select, TabBar, Textarea, WarningBanner, useToast } from '@/components/ui'
+import { Badge, Button, Card, EmptyState, Input, Modal, NumberField, PageSkeleton, PrepBadge, ProgressBar, Select, TabBar, Textarea, WarningBanner, useToast } from '@/components/ui'
 import { FoodPickerModal } from '@/components/food-picker'
 import { apiFetch, downloadBlob, formatNum, todayLocalStr } from '@/lib/client/api'
 import { MEAL_TYPES, OBJECTIVES, type FoodItem, type MealType, type Objective } from '@/lib/nutrition/types'
@@ -79,6 +79,16 @@ function PlannerInner() {
   const [logRecipeDate, setLogRecipeDate] = useState(todayLocalStr())
   const [logRecipeMealType, setLogRecipeMealType] = useState('lunch')
   const [loggingRecipe, setLoggingRecipe] = useState(false)
+
+  // Balança em tempo real da receita em edição (recalcula a cada grama alterada)
+  const recipeTotals = recipeIngredients.reduce(
+    (acc, ing) => {
+      const n = scaleNutrients(ing.food, ing.grams || 0)
+      return { calories: acc.calories + n.calories, protein: acc.protein + n.protein, carbs: acc.carbs + n.carbs, fat: acc.fat + n.fat }
+    },
+    { calories: 0, protein: 0, carbs: 0, fat: 0 },
+  )
+  const recipeServingsSafe = Math.max(1, recipeServings || 1)
 
   const loadPlans = useCallback(async (preferredId?: number) => {
     try {
@@ -485,13 +495,23 @@ function PlannerInner() {
                                   {it.prep_state && <PrepBadge state={it.prep_state} />}
                                 </div>
                                 <p className="text-xs text-nx-muted mt-1 font-mono-num">
-                                  {formatNum(it.calories, 0)} kcal · P {formatNum(it.protein_g, 1)}g · C {formatNum(it.carbs_g, 1)}g · G {formatNum(it.fat_g, 1)}g · Fib {formatNum(it.fiber_g, 1)}g
+                                  {editItemId === it.id && it.quantity_g > 0 ? (
+                                    <>
+                                      <span className="text-[#d4ff3f] font-semibold">{formatNum((it.calories / it.quantity_g) * editGrams, 0)} kcal</span>
+                                      {' '}· P {formatNum((it.protein_g / it.quantity_g) * editGrams, 1)}g · C {formatNum((it.carbs_g / it.quantity_g) * editGrams, 1)}g · G {formatNum((it.fat_g / it.quantity_g) * editGrams, 1)}g · Fib {formatNum((it.fiber_g / it.quantity_g) * editGrams, 1)}g
+                                      <span className="text-[#d4ff3f]/80"> (novo total)</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      {formatNum(it.calories, 0)} kcal · P {formatNum(it.protein_g, 1)}g · C {formatNum(it.carbs_g, 1)}g · G {formatNum(it.fat_g, 1)}g · Fib {formatNum(it.fiber_g, 1)}g
+                                    </>
+                                  )}
                                 </p>
                               </div>
                               <div className="flex flex-wrap items-center gap-2">
                                 {editItemId === it.id ? (
                                   <div className="flex items-center gap-1">
-                                    <Input type="number" value={editGrams} onChange={(e) => setEditGrams(Number(e.target.value))} className="w-20 py-1.5 text-xs font-mono-num" />
+                                    <NumberField min={1} max={5000} value={editGrams} onValueChange={setEditGrams} aria-label="Nova quantidade em gramas" className="w-20 py-1.5 text-xs font-mono-num" />
                                     <Button size="sm" variant="primary" onClick={() => updateItemInPlan(it.id, undefined, editGrams)}>OK</Button>
                                   </div>
                                 ) : (
@@ -737,7 +757,7 @@ function PlannerInner() {
             </div>
             <div>
               <label className="nx-label">Rende quantas porções?</label>
-              <Input type="number" min={1} max={50} value={recipeServings} onChange={(e) => setRecipeServings(Math.max(1, Number(e.target.value)))} />
+              <NumberField min={1} max={50} allowDecimal={false} value={recipeServings} onValueChange={setRecipeServings} />
             </div>
           </div>
 
@@ -747,13 +767,26 @@ function PlannerInner() {
               {recipeIngredients.map((ing, idx) => (
                 <div key={idx} className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-white/[0.03] border border-nx-border text-xs">
                   <span className="text-white flex-1 truncate">{ing.food.name}</span>
-                  <Input type="number" min={1} value={ing.grams} onChange={(e) => setRecipeIngredients((prev) => prev.map((x, i) => (i === idx ? { ...x, grams: Number(e.target.value) } : x)))} className="w-20 py-1 text-xs font-mono-num" />
+                  <NumberField min={1} max={5000} value={ing.grams} onValueChange={(v) => setRecipeIngredients((prev) => prev.map((x, i) => (i === idx ? { ...x, grams: v } : x)))} aria-label={`Quantidade de ${ing.food.name} em gramas`} className="w-20 py-1 text-xs font-mono-num" />
                   <button onClick={() => setRecipeIngredients((prev) => prev.filter((_, i) => i !== idx))} className="text-nx-dim hover:text-[#f25555]"><X className="w-4 h-4" /></button>
                 </div>
               ))}
             </div>
             <Button size="sm" variant="secondary" onClick={() => setRecipePickerOpen(true)}><Plus className="w-3.5 h-3.5" /> Adicionar ingrediente</Button>
           </div>
+
+          {recipeIngredients.length > 0 && (
+            <div className="p-3.5 rounded-xl bg-[#d4ff3f]/[0.06] border border-[#d4ff3f]/20 text-xs font-mono-num space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-nx-muted font-sans">Total da receita</span>
+                <span className="text-[#d4ff3f] font-semibold">{formatNum(recipeTotals.calories)} kcal</span>
+              </div>
+              <div className="text-white">P {formatNum(recipeTotals.protein, 1)}g · C {formatNum(recipeTotals.carbs, 1)}g · G {formatNum(recipeTotals.fat, 1)}g</div>
+              <div className="text-nx-muted pt-1.5 border-t border-white/[0.06]">
+                Por porção ({recipeServingsSafe}x): <span className="text-white">{formatNum(recipeTotals.calories / recipeServingsSafe)} kcal</span> · P {formatNum(recipeTotals.protein / recipeServingsSafe, 1)}g · C {formatNum(recipeTotals.carbs / recipeServingsSafe, 1)}g · G {formatNum(recipeTotals.fat / recipeServingsSafe, 1)}g
+              </div>
+            </div>
+          )}
 
           <div>
             <label className="nx-label">Modo de preparo / observações</label>
@@ -791,7 +824,7 @@ function PlannerInner() {
             </div>
             <div>
               <label className="nx-label">Quantidade (g prontos)</label>
-              <Input type="number" min={1} value={logRecipeGrams} onChange={(e) => setLogRecipeGrams(Number(e.target.value))} />
+              <NumberField min={1} max={5000} value={logRecipeGrams} onValueChange={setLogRecipeGrams} />
             </div>
           </div>
           {logRecipeTarget?.per100 && (

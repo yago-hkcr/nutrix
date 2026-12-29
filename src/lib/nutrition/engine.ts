@@ -1,23 +1,31 @@
 /**
  * NUTRIX — Motor matemático nutricional determinístico
  *
- * Equações e referências científicas utilizadas:
+ * Equações e referências científicas utilizadas (revisão 2026 — diretrizes mais recentes):
  * - Mifflin-St Jeor (1990): Am J Clin Nutr 51(2):241-7 — equação preditiva de TMB.
  *   Homens: TMB = 10*P + 6,25*A - 5*I + 5
  *   Mulheres: TMB = 10*P + 6,25*A - 5*I - 161
  *   (P = peso em kg, A = altura em cm, I = idade em anos. Saída em kcal/dia.)
- * - Cunningham (1980): Med Sci Sports Exerc 12(2):87? -> Cunningham JJ, Am J Clin Nutr 1980;33:2372-4.
- *   TMB = 500 + 22 * MLG (MLG = massa livre de gordura em kg). Utilizada apenas quando
- *   MLG é confiável (fornecida ou derivada de % de gordura informado pelo usuário) e
- *   o resultado é fisiologicamente plausível (0,70–1,40x Mifflin).
- * - Gasto energético de exercício: equação de MET do ACSM:
- *   kcal/min = MET * 3,5 * P / 200. Para não contar duas vezes o metabolismo em repouso
- *   durante o exercício (já embutido na TMB), somamos o custo LÍQUIDO: (MET - 1).
- * - Fator PAL de estilo de vida (sem treino estruturado): 1,2 (sedentário) a 1,5 (muito ativo).
+ * - Cunningham (1980): Am J Clin Nutr 33:2372-4 — TMB = 500 + 22 * MLG (massa livre de gordura).
+ *   Utilizada apenas quando MLG é confiável (fornecida ou derivada de % de gordura informado)
+ *   e o resultado é fisiologicamente plausível (0,70–1,40x Mifflin).
+ * - Gasto energético de exercício: equação de MET do ACSM / Compendium of Physical Activities:
+ *   kcal/min = MET * 3,5 * P / 200. Somamos o custo LÍQUIDO (MET - 1) para não contar duas vezes
+ *   o metabolismo de repouso já embutido na TMB.
+ * - Fator PAL de estilo de vida (sem treino estruturado): 1,2 (sedentário) a 1,6 (muito ativo).
  *   TDEE = TMB * PAL_estilo_vida + Gasto_Exercicio_Liquido_Diario. Nenhum treino é contado duas vezes.
- * - Macronutrientes: baseados em diretrizes de nutrição esportiva (ISSN Position Stand 2017/2018,
- *   ACSM/AND/DC Joint Position 2016, Morton et al. 2018 BJSM meta-analysis).
- * - Fibras: 14 g por 1.000 kcal (Dietary Reference Intakes — National Academies / IOM).
+ * - Proteína: ISSN Position Stand (Jäger et al., 2017) 1,4–2,0 g/kg; Morton et al. (BJSM 2018)
+ *   meta-análise de 49 estudos (1,6 g/kg com platô em ~2,2 g/kg); Helms et al. (JISSN 2014) e
+ *   Longland et al. (AJCN 2016) para déficit energético em atletas magros (2,3–2,4 g/kg).
+ * - Distribuição proteica: ~0,4 g/kg por refeição em 4 refeições (Schoenfeld & Aragon, JISSN 2018).
+ * - Carboidratos: faixas do ACSM/AND/DC Joint Position Statement (2016) por volume de treino
+ *   (3–5 g/kg moderado; 5–7 g/kg moderado-alto; 8–12 g/kg muito alto).
+ * - Gordura: mínimo de 0,7 g/kg e ≥20% das calorias para saúde endócrina (ISSN; ACSM 2016).
+ * - Fibras: WHO 2023 (≥25 g/dia para adultos) combinada à DRI 14 g/1.000 kcal (National Academies).
+ * - Disponibilidade energética (EA): IOC Consensus Statement on RED-S 2023 (Mountjoy et al., BJSM):
+ *   <30 kcal/kg FFM/dia = baixa (risco); 30–45 = subótima/reduzida; ≥45 = adequada.
+ * - Ajustes de energia por objetivo: ISSN Position Stand on Diets and Body Composition
+ *   (Aragon et al., JISSN 2017) — superávit leve a moderado e déficit moderado preservando massa magra.
  */
 
 import type {
@@ -180,15 +188,30 @@ interface ObjectiveStrategy {
 }
 
 const OBJECTIVE_STRATEGIES: Record<Objective, ObjectiveStrategy> = {
-  hypertrophy: { adjustmentPct: 10, proteinPerKg: 2.0, fatPerKg: 0.9, minCarbsPerKg: 3.5, rationale: 'Superávit moderado (~+10%, faixa segura de 5–15%) maximiza síntese proteica com mínimo ganho de gordura (ISSN).' },
-  muscle_gain: { adjustmentPct: 12, proteinPerKg: 2.0, fatPerKg: 0.9, minCarbsPerKg: 3.5, rationale: 'Superávit leve a moderado (~+12%) focado em ganho de massa muscular com proteína de ~2,0 g/kg.' },
-  weight_loss: { adjustmentPct: -16, proteinPerKg: 2.2, fatPerKg: 0.8, minCarbsPerKg: 2.0, rationale: 'Déficit moderado (-16%, nunca extremo) preserva massa magra; proteína elevada (2,2 g/kg) favorece saciedade e retenção muscular.' },
-  definition: { adjustmentPct: -14, proteinPerKg: 2.2, fatPerKg: 0.8, minCarbsPerKg: 2.5, rationale: 'Déficit controlado (-14%) com proteína de 2,2 g/kg e carboidratos suficientes para manter intensidade de treino.' },
+  hypertrophy: { adjustmentPct: 10, proteinPerKg: 2.0, fatPerKg: 0.9, minCarbsPerKg: 3.5, rationale: 'Superávit moderado (~+10%, faixa segura de 5–15%) maximiza síntese proteica com mínimo ganho de gordura (ISSN; Aragon et al. 2017). Proteína de 2,0 g/kg fica no platô de resposta ao treino de força (Morton et al. 2018).' },
+  muscle_gain: { adjustmentPct: 12, proteinPerKg: 2.0, fatPerKg: 0.9, minCarbsPerKg: 3.5, rationale: 'Superávit leve a moderado (~+12%) focado em ganho de massa muscular com proteína de 2,0 g/kg (ISSN 2017; Morton et al. 2018).' },
+  weight_loss: { adjustmentPct: -16, proteinPerKg: 2.3, fatPerKg: 0.8, minCarbsPerKg: 2.0, rationale: 'Déficit moderado (-16%, nunca extremo) preserva massa magra; proteína elevada (2,3 g/kg) favorece saciedade e retenção muscular em déficit (Helms et al. 2014; Longland et al. 2016).' },
+  definition: { adjustmentPct: -14, proteinPerKg: 2.3, fatPerKg: 0.8, minCarbsPerKg: 2.5, rationale: 'Déficit controlado (-14%) com proteína de 2,3 g/kg e carboidratos suficientes para manter a intensidade do treino (ISSN 2017; ACSM 2016).' },
   maintenance: { adjustmentPct: 0, proteinPerKg: 1.8, fatPerKg: 1.0, minCarbsPerKg: 3.0, rationale: 'Equilíbrio calórico com distribuição balanceada para recuperação e desempenho.' },
-  endurance: { adjustmentPct: 5, proteinPerKg: 1.6, fatPerKg: 0.95, minCarbsPerKg: 5.0, rationale: 'Carboidratos são prioridade (>=5 g/kg) para reposição de glicogênio em esportes de resistência (ACSM/AND/DC).' },
-  performance: { adjustmentPct: 6, proteinPerKg: 1.8, fatPerKg: 1.0, minCarbsPerKg: 4.5, rationale: 'Disponibilidade energética elevada e carboidratos >=4,5 g/kg para sustentar volume e intensidade de treino.' },
-  recomposition: { adjustmentPct: -5, proteinPerKg: 2.2, fatPerKg: 0.9, minCarbsPerKg: 2.8, rationale: 'Leve déficit (-5%) combinado a proteína elevada (2,2 g/kg) e treino de força favorece recomposição corporal.' },
+  endurance: { adjustmentPct: 5, proteinPerKg: 1.6, fatPerKg: 0.95, minCarbsPerKg: 5.0, rationale: 'Carboidratos são prioridade (5–7 g/kg conforme volume) para reposição de glicogênio em esportes de resistência (ACSM/AND/DC 2016); proteína de 1,6 g/kg atende à recuperação (Morton et al. 2018).' },
+  performance: { adjustmentPct: 6, proteinPerKg: 1.8, fatPerKg: 1.0, minCarbsPerKg: 4.8, rationale: 'Disponibilidade energética elevada e carboidratos ~4,8–6 g/kg para sustentar volume e intensidade de treino (ACSM 2016; ISSN 2017).' },
+  recomposition: { adjustmentPct: -5, proteinPerKg: 2.3, fatPerKg: 0.9, minCarbsPerKg: 2.8, rationale: 'Leve déficit (-5%) combinado a proteína elevada (2,3 g/kg) e treino de força favorece recomposição corporal (Aragon et al. 2017; Helms et al. 2014).' },
 }
+
+export const EVIDENCE_REFERENCES: string[] = [
+  'Mifflin MD, St Jeor ST, et al. A new predictive equation for resting energy expenditure in healthy individuals. Am J Clin Nutr. 1990;51(2):241-247.',
+  'Cunningham JJ. A reanalysis of the factors influencing basal metabolic rate in normal adults. Am J Clin Nutr. 1980;33(11):2372-2374.',
+  'Jäger R, et al. International Society of Sports Nutrition Position Stand: Protein and exercise. J Int Soc Sports Nutr. 2017;14:20.',
+  'Morton RW, et al. A systematic review, meta-analysis and meta-regression of the effect of protein supplementation on resistance training-induced gains in muscle mass and strength. Br J Sports Med. 2018;52(6):376-384.',
+  'Helms ER, Aragon AA, Fitschen PJ. Evidence-based recommendations for natural bodybuilding contest preparation: nutrition and supplementation. J Int Soc Sports Nutr. 2014;11:20.',
+  'Longland TM, et al. Higher compared with lower dietary protein during an energy deficit combined with intense exercise promotes greater lean mass gain and fat mass loss. Am J Clin Nutr. 2016;103(3):738-746.',
+  'Schoenfeld BJ, Aragon AA. How much protein can the body use in a single meal for muscle-building? Implications for daily protein distribution. J Int Soc Sports Nutr. 2018;15:10.',
+  'Thomas DT, Erdman KA, Burke LM. Position of the Academy of Nutrition and Dietetics, Dietitians of Canada, and the American College of Sports Medicine: Nutrition and Athletic Performance. Med Sci Sports Exerc. 2016;48(3):543-568.',
+  'Aragon AA, et al. International Society of Sports Nutrition Position Stand: Diets and body composition. J Int Soc Sports Nutr. 2017;14:16.',
+  'Mountjoy M, et al. 2023 IOC consensus statement on relative energy deficiency in sport (REDs). Br J Sports Med. 2023;57(17):1073-1097.',
+  'World Health Organization. Guideline: Carbohydrate intake for adults and children. Geneva: WHO; 2023.',
+  'National Academies of Sciences, Engineering, and Medicine. Dietary Reference Intakes for Energy, Carbohydrate, Fiber, Fat, Fatty Acids, Cholesterol, Protein, and Amino Acids. 2005.',
+]
 
 const CRITICAL_CLINICAL_CONDITIONS = new Set([
   'diabetes',
@@ -369,6 +392,18 @@ export function calculateNutrition(input: AthleteInput): NutritionResult {
   let proteinPerKg = strategy.proteinPerKg
   if (input.age < 18) proteinPerKg = Math.min(proteinPerKg, 1.6)
   if (input.age >= 65) proteinPerKg = Math.max(proteinPerKg, 1.6)
+  // Atletas magros em déficit energético: faixa de 2,3–2,4 g/kg preserva massa magra
+  // (Helms et al., JISSN 2014; Longland et al., AJCN 2016). O teto global de 2,4 g/kg é aplicado adiante.
+  if ((input.objective === 'weight_loss' || input.objective === 'definition') && input.bodyFatPct != null) {
+    const leanCutoff = input.sex === 'male' ? 15 : 23
+    if (input.bodyFatPct <= leanCutoff) proteinPerKg = Math.min(2.4, Math.max(proteinPerKg, 2.4))
+  }
+  // Objetivo de resistência/performance com volume alto de treino: carboidratos sobem para 6 g/kg (ACSM 2016)
+  let minCarbsPerKg = strategy.minCarbsPerKg
+  const weeklyTrainingMin = input.weeklyWorkouts * input.avgWorkoutDurationMin
+  if ((input.objective === 'endurance' || input.objective === 'performance') && weeklyTrainingMin >= 360) {
+    minCarbsPerKg = Math.max(minCarbsPerKg, 6.0)
+  }
 
   // Revisão de disponibilidade energética (Energy Availability - EA) quando FFM conhecida
   const exercisePerDayGross = exerciseGrossDaily
@@ -378,7 +413,7 @@ export function calculateNutrition(input: AthleteInput): NutritionResult {
     energyAvailability = round1((targetCalories - exercisePerDayGross) / leanMassKg)
     if (energyAvailability < 30) {
       energyAvailabilityStatus = 'low'
-    } else if (energyAvailability < 40) {
+    } else if (energyAvailability < 45) {
       energyAvailabilityStatus = 'suboptimal'
     } else {
       energyAvailabilityStatus = 'adequate'
@@ -397,13 +432,13 @@ export function calculateNutrition(input: AthleteInput): NutritionResult {
         targetCalories = round0(minTargetForEA)
       }
       energyAvailability = round1((targetCalories - exercisePerDayGross) / leanMassKg)
-      energyAvailabilityStatus = energyAvailability < 40 ? 'suboptimal' : 'adequate'
-    } else if (energyAvailability < 40 && energyAvailability >= 30) {
+      energyAvailabilityStatus = energyAvailability < 45 ? 'suboptimal' : 'adequate'
+    } else if (energyAvailability < 45 && energyAvailability >= 30) {
       warnings.push({
         code: 'EA_SUBOPTIMAL',
         severity: 'warning',
         title: 'Disponibilidade energética em zona subótima',
-        message: `Estimativa de EA em ~${energyAvailability} kcal/kg de massa magra/dia (ideal >=40). Monitore fadiga, sono, humor e desempenho. Estimativa calculada sobre MLG conhecida e gasto de treino estimado — não é medição clínica direta.`,
+        message: `Estimativa de EA em ~${energyAvailability} kcal/kg de massa magra/dia. Pelo consenso do COI (Mountjoy et al., BJSM 2023), a faixa adequada é >=45 kcal/kg de massa magra/dia; entre 30 e 45 é considerada subótima/reduzida. Monitore fadiga, sono, humor e desempenho. É uma estimativa sobre MLG conhecida e gasto de treino estimado — não é medição clínica direta.`,
       })
     }
   }
@@ -420,7 +455,7 @@ export function calculateNutrition(input: AthleteInput): NutritionResult {
   let fatG = round0(Math.max(minFatPerKg, strategy.fatPerKg) * input.weightKg)
 
   // Ajuste para atingir carboidratos mínimos da modalidade objetivo sem comprometer gordura mínima
-  const minCarbsG = strategy.minCarbsPerKg * input.weightKg
+  const minCarbsG = minCarbsPerKg * input.weightKg
   let carbsKcalAvail = targetCalories - (proteinG * 4 + fatG * 9)
   if (carbsKcalAvail / 4 < minCarbsG) {
     const targetCarbsG = round0(minCarbsG)
@@ -433,7 +468,7 @@ export function calculateNutrition(input: AthleteInput): NutritionResult {
         code: 'CARB_PRIORITY_ADJUSTMENT',
         severity: 'info',
         title: 'Carboidratos priorizados para a modalidade',
-        message: `Ajustamos a gordura para ${fatG} g a fim de garantir ~${strategy.minCarbsPerKg} g/kg de carboidratos recomendados para seu objetivo (${input.objective}).`,
+        message: `Ajustamos a gordura para ${fatG} g a fim de garantir ~${minCarbsPerKg} g/kg de carboidratos recomendados para seu objetivo (${input.objective}).`,
       })
     }
   }
@@ -470,8 +505,9 @@ export function calculateNutrition(input: AthleteInput): NutritionResult {
 
   const pct = (kcal: number) => (macroCalories > 0 ? round1((kcal / macroCalories) * 100) : 0)
 
-  // Fibras: 14 g por 1000 kcal (DRI)
-  const fiberG = Math.min(50, Math.max(20, round0((targetCalories / 1000) * 14)))
+  // Fibras: piso de 25 g/dia para adultos (WHO 2023) combinado à DRI de 14 g por 1.000 kcal
+  const fiberFloor = input.age >= 18 ? 25 : 20
+  const fiberG = Math.min(50, Math.max(fiberFloor, round0((targetCalories / 1000) * 14)))
 
   // 6. IMC
   const heightM = input.heightCm / 100
@@ -502,6 +538,9 @@ export function calculateNutrition(input: AthleteInput): NutritionResult {
     workoutTimes: input.workoutTimes ?? [],
   })
 
+  explanations.push(
+    `Distribuição proteica: ~${round1(proteinG / Math.max(1, mealDistribution.length))} g por refeição em ${mealDistribution.length} refeições (referência de ~0,4 g/kg por refeição; Schoenfeld & Aragon, JISSN 2018).`,
+  )
   if (input.bodyFatPct == null) {
     explanations.push('Percentual de gordura não foi informado: massa magra exata e disponibilidade energética não foram presumidos (não inventamos dados corporais ausentes).')
   }
@@ -553,6 +592,7 @@ export function calculateNutrition(input: AthleteInput): NutritionResult {
     clinicalFlags,
     warnings,
     explanations,
+    evidenceReferences: EVIDENCE_REFERENCES,
   }
 }
 

@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import { useSession } from '@/components/shell'
-import { Badge, Button, Card, EmptyState, Input, Modal, PageSkeleton, ProgressBar, Select, Textarea, useToast, PrepBadge } from '@/components/ui'
+import { Badge, Button, Card, EmptyState, Input, Modal, NumberField, PageSkeleton, ProgressBar, Select, Textarea, useToast, PrepBadge } from '@/components/ui'
 import { FoodPickerModal, type SelectedFoodPortion } from '@/components/food-picker'
 import { CaloriesWeekChart } from '@/components/charts'
 import { apiFetch, formatDateBR, formatNum, shiftDateStr, todayLocalStr } from '@/lib/client/api'
@@ -299,14 +299,25 @@ export default function DiaryPage() {
                         {it.source_label && <span className="text-[11px] text-nx-dim">{it.source_label}</span>}
                       </div>
                       <p className="text-xs text-nx-muted mt-1 font-mono-num">
-                        {formatNum(it.calories, 0)} kcal · P {formatNum(it.protein_g, 1)}g · C {formatNum(it.carbs_g, 1)}g · G {formatNum(it.fat_g, 1)}g
-                        {it.fiber_g != null ? ` · Fib ${formatNum(it.fiber_g, 1)}g` : ''}
+                        {editingItemId === it.id && it.quantity_g > 0 ? (
+                          <>
+                            <span className="text-[#d4ff3f] font-semibold">{formatNum((it.calories / it.quantity_g) * editingGrams, 0)} kcal</span>
+                            {' '}· P {formatNum((it.protein_g / it.quantity_g) * editingGrams, 1)}g · C {formatNum((it.carbs_g / it.quantity_g) * editingGrams, 1)}g · G {formatNum((it.fat_g / it.quantity_g) * editingGrams, 1)}g
+                            {it.fiber_g != null ? ` · Fib ${formatNum((it.fiber_g / it.quantity_g) * editingGrams, 1)}g` : ''}
+                            <span className="text-[#d4ff3f]/80"> (novo total)</span>
+                          </>
+                        ) : (
+                          <>
+                            {formatNum(it.calories, 0)} kcal · P {formatNum(it.protein_g, 1)}g · C {formatNum(it.carbs_g, 1)}g · G {formatNum(it.fat_g, 1)}g
+                            {it.fiber_g != null ? ` · Fib ${formatNum(it.fiber_g, 1)}g` : ''}
+                          </>
+                        )}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
                       {editingItemId === it.id ? (
                         <div className="flex items-center gap-1.5">
-                          <Input type="number" min={1} value={editingGrams} onChange={(e) => setEditingGrams(Number(e.target.value))} className="w-24 py-1.5 text-xs font-mono-num" />
+                          <NumberField min={1} max={5000} value={editingGrams} onValueChange={setEditingGrams} aria-label="Nova quantidade em gramas" className="w-24 py-1.5 text-xs font-mono-num" />
                           <Button size="sm" variant="primary" loading={busyId === it.id} onClick={() => saveEditItem(it)}>OK</Button>
                           <button onClick={() => setEditingItemId(null)} className="p-1.5 text-nx-muted hover:text-white"><X className="w-4 h-4" /></button>
                         </div>

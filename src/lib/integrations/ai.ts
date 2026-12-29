@@ -87,6 +87,24 @@ function alternativesInfo() {
   ]
 }
 
+/**
+ * Status público da IA para o navegador/app: quando configurada, NÃO revela qual provedor,
+ * modelo ou chave está em uso — apenas informa que os recursos estão ativos.
+ */
+export function getPublicAiStatus(): AiStatus {
+  const s = getAiStatus()
+  if (!s.configured) return s
+  return {
+    configured: true,
+    provider: null,
+    label: '',
+    detail: 'Recursos de IA ativos.',
+    freeSetupUrl: null,
+    setupHint: '',
+    alternatives: [],
+  }
+}
+
 export interface AiCallInput {
   systemPrompt: string
   messages: { role: 'user' | 'assistant'; content: string }[]

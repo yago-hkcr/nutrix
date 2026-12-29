@@ -36,6 +36,10 @@ export const SYNONYM_GROUPS: string[][] = [
   ['aveia', 'aveia em flocos', 'flocos de aveia'],
   ['tapioca', 'tapioca goma', 'goma de tapioca', 'beiju'],
   ['acai', 'acai na tigela', 'acai pure'],
+  ['pao de forma', 'pao de sanduiche', 'pao fatiado', 'pao pullman'],
+  ['ovo', 'ovos', 'ovo de galinha', 'ovo cozido'],
+  ['salgado', 'salgados', 'coxinha', 'pastel', 'kibe', 'esfiha', 'empada'],
+  ['frango grelhado', 'peito de frango grelhado', 'file de frango grelhado'],
 ]
 
 const SYNONYM_MAP = new Map<string, string[]>()
@@ -93,7 +97,15 @@ export function levenshtein(a: string, b: string, maxDist = 2): number {
 export function tokenSimilarity(queryToken: string, targetToken: string): number {
   if (!queryToken || !targetToken) return 0
   if (queryToken === targetToken) return 1
-  if (queryToken.length >= 5 && targetToken.length >= 5 && (targetToken.startsWith(queryToken) || queryToken.startsWith(targetToken))) return 0.92
+  // Correspondência por prefixo: permite resultados enquanto o usuário digita
+  // ("ov" → "ovo", "gre" → "grelhado", "arr" → "arroz", "pul" → "pullman").
+  // Tokens-alvo muito curtos (1–2 letras) nunca casam por prefixo, evitando falsos positivos.
+  if (targetToken.length >= 3 && queryToken.length >= 2 && targetToken.startsWith(queryToken)) {
+    if (queryToken.length >= 4) return 0.95
+    if (queryToken.length === 3) return 0.88
+    return 0.72
+  }
+  if (queryToken.length >= 5 && targetToken.length >= 5 && queryToken.startsWith(targetToken)) return 0.92
   const maxD = queryToken.length >= 7 ? 2 : queryToken.length >= 4 ? 1 : 0
   if (maxD === 0) return 0
   const d = levenshtein(queryToken, targetToken, maxD)
@@ -175,11 +187,15 @@ function genericQueryScore(nq: string, food: Partial<FoodItem>): number {
   if (!tokens.length) return 0
   const cat = String(food.category || '')
   const tags = Array.isArray(food.tags) ? food.tags.map((t) => String(t).toLowerCase()) : []
+  // Consulta genérica "pura" (ex.: "doce", "peixe", "salgado") recebe prioridade sobre itens
+  // que só contêm a palavra por acaso (ex.: "batata doce").
+  const wholeGeneric = Boolean(GENERIC_QUERY_CATEGORIES[nq] || GENERIC_QUERY_TAGS[nq])
+  const base = wholeGeneric ? 70 : 60
   for (const tk of tokens) {
     const cats = GENERIC_QUERY_CATEGORIES[tk]
-    if (cats && cats.includes(cat)) return 70
+    if (cats && cats.includes(cat)) return base
     const tagList = GENERIC_QUERY_TAGS[tk]
-    if (tagList && tagList.some((tg) => tags.includes(tg))) return 70
+    if (tagList && tagList.some((tg) => tags.includes(tg))) return base
   }
   return 0
 }
@@ -199,7 +215,7 @@ export function scoreFoodMatch(query: string, food: Pick<FoodItem, 'name' | 'int
   for (const q of candidates) {
     let score = 0
     if (normalizedName === q) score = 100
-    else if (normalizedName.startsWith(q)) score = 85
+    else if (normalizedName.startsWith(q)) score = 92
     else if (normalizedName.includes(q)) score = 75
     else {
       // Match por tokens com tolerância a erro
@@ -215,16 +231,27 @@ export function scoreFoodMatch(query: string, food: Pick<FoodItem, 'name' | 'int
       score = (sumBest / qt.length) * 65
     }
 
-    // Bônus por termo explícito de preparo no nome (grelhado vs cozido vs assado)
+    // Bônus por termo explícito de preparo no nome (grelhado vs cozido vs assado) — só quando já há match real
     const origNq = normalizeText(query)
     const prepTerms = ['grelhad', 'cozid', 'assad', 'frit', 'cru']
-    for (const pt of prepTerms) {
-      if (origNq.includes(pt) && normalizedName.includes(pt)) score += 12
-      else if (pt !== 'cru' && origNq.includes(pt) && !normalizedName.includes(pt) && (pt === 'grelhad' || pt === 'assad')) score -= 6
+    if (score > 25) {
+      for (const pt of prepTerms) {
+        if (origNq.includes(pt) && normalizedName.includes(pt)) score += 12
+        else if (pt !== 'cru' && origNq.includes(pt) && !normalizedName.includes(pt) && (pt === 'grelhad' || pt === 'assad')) score -= 6
+      }
     }
 
-    // Consulta de uma palavra: nome que contém o termo como palavra exata ganha prioridade (ex.: 'ovo' > 'Ovomaltine')
-    if (!nq.includes(' ') && normalizedName.split(' ').includes(nq) && score > 0) score += 8
+    // Consulta de uma palavra: nome que começa com o termo ou o contém como palavra exata ganha prioridade
+    if (!nq.includes(' ') && score > 0) {
+      if (normalizedName.startsWith(nq)) score += 8
+      if (normalizedName.split(' ').includes(nq)) score += 8
+    }
+    // Todos os termos da consulta presentes como palavras exatas no nome (ex.: 'ovo mexido' → 'Ovo de galinha mexido')
+    if (nq.includes(' ') && score > 0) {
+      const nqTokens = nq.split(' ').filter((t) => t.length >= 3 && !['de', 'da', 'do', 'das', 'dos', 'com', 'sem', 'em', 'para'].includes(t))
+      const nameTokens = normalizedName.split(' ')
+      if (nqTokens.length >= 2 && nqTokens.every((t) => nameTokens.includes(t))) score += 10
+    }
 
     // Bônus por nome internacional ou marca
     if (food.international_name && normalizeText(food.international_name).includes(q)) score = Math.max(score, 70)
@@ -232,7 +259,7 @@ export function scoreFoodMatch(query: string, food: Pick<FoodItem, 'name' | 'int
 
     // Estado de preparo: separar cru de cozido/assado/frito
     const fp = String(food.prep_state || '')
-    if (targetPrep) {
+    if (targetPrep && score > 25) {
       const prepEquiv: Record<string, string[]> = {
         raw: ['raw'],
         cooked: ['cooked', 'prepared'],
@@ -241,7 +268,7 @@ export function scoreFoodMatch(query: string, food: Pick<FoodItem, 'name' | 'int
       }
       const ok = (prepEquiv[targetPrep] ?? []).includes(fp)
       score += ok ? 20 : -28
-    } else {
+    } else if (!targetPrep) {
       // Penalizar fritura quando a consulta genérica não pede fritura? Não penalizar — apenas preferir preparo básico cozido/cru no desempate
       if (fp === 'cooked' || fp === 'raw') score += 2
     }

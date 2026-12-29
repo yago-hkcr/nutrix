@@ -1,9 +1,10 @@
 'use client'
 
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Bot, ExternalLink, KeyRound, Send, Sparkles, Square, Trash2, User } from 'lucide-react'
+import { AlertTriangle, Bot, KeyRound, Send, Sparkles, Square, Trash2, User } from 'lucide-react'
 import { Badge, Button, Card, Skeleton, useToast } from '@/components/ui'
 import { apiFetch, formatNum } from '@/lib/client/api'
+import { MarkdownLite } from '@/components/markdown-lite'
 
 const STARTER_QUESTIONS = [
   'Estou consumindo proteína suficiente hoje?',
@@ -77,7 +78,7 @@ export default function AssistantPage() {
         if (data.aiStatus) setAiStatus(data.aiStatus)
         return
       }
-      setMessages((prev) => [...prev.filter((m) => m.id !== tempUser.id), { ...tempUser, id: `u-${Date.now()}` }, { id: `a-${Date.now()}`, role: 'assistant', content: data.answer, meta: { summary: data.contextUsed }, model: data.model, provider: data.provider }])
+      setMessages((prev) => [...prev.filter((m) => m.id !== tempUser.id), { ...tempUser, id: `u-${Date.now()}` }, { id: `a-${Date.now()}`, role: 'assistant', content: data.answer, meta: { summary: data.contextUsed } }])
     } catch (err: any) {
       if (err.name === 'AbortError') {
         setMessages((prev) => prev.filter((m) => m.id !== tempUser.id))
@@ -114,21 +115,15 @@ export default function AssistantPage() {
           <div className="flex items-start gap-3">
             <KeyRound className="w-5 h-5 text-[#f5b942] shrink-0 mt-0.5" />
             <div>
-              <h3 className="text-sm font-semibold text-white">Ative a IA gratuita para liberar o Assistente (leva 1 minuto, sem cartão)</h3>
+              <h3 className="text-sm font-semibold text-white">Assistente com IA indisponível no momento</h3>
               <p className="text-xs text-nx-muted mt-1 leading-relaxed">
-                O NUTRIX não cobra pela IA nem usa APIs pagas. Ele se conecta ao free tier oficial do Google Gemini ou Groq usando uma chave gratuita guardada no servidor.
+                Os recursos de IA do NUTRIX ainda não estão ativos neste servidor. Todo o restante do app (diário, planos, cálculos e alimentos) funciona normalmente.
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">
-              <Button size="sm" variant="primary">Gerar chave grátis no Google AI Studio <ExternalLink className="w-3 h-3" /></Button>
-            </a>
-            <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">
-              <Button size="sm" variant="secondary">Alternativa: Groq Free Tier <ExternalLink className="w-3 h-3" /></Button>
-            </a>
-          </div>
-          <pre className="whitespace-pre-wrap font-sans text-xs bg-[#080808] p-3.5 rounded-xl border border-nx-border text-nx-muted leading-relaxed">{aiStatus.setupHint}</pre>
+          {aiStatus.setupHint && (
+            <pre className="whitespace-pre-wrap font-sans text-xs bg-[#080808] p-3.5 rounded-xl border border-nx-border text-nx-muted leading-relaxed">{aiStatus.setupHint}</pre>
+          )}
         </Card>
       )}
 
@@ -173,17 +168,22 @@ export default function AssistantPage() {
                   {m.role === 'user' ? <User className="w-4 h-4 text-white" /> : <Bot className="w-4 h-4" />}
                 </div>
                 <div className={`max-w-[85%] space-y-2 ${m.role === 'user' ? 'text-right' : ''}`}>
-                  <div className={`inline-block p-3.5 rounded-2xl text-left text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${m.role === 'user' ? 'bg-white text-[#080808]' : 'bg-[#151518] border border-nx-border text-white'}`}>
-                    {m.content}
-                  </div>
-                  {m.role === 'assistant' && (m.meta?.summary || m.model) && (
+                  {m.role === 'assistant' ? (
+                    <div className="p-4 rounded-2xl text-left text-xs sm:text-sm leading-relaxed bg-[#151518] border border-nx-border text-nx-muted">
+                      <MarkdownLite text={m.content} />
+                    </div>
+                  ) : (
+                    <div className="inline-block p-3.5 rounded-2xl text-left text-xs sm:text-sm leading-relaxed whitespace-pre-wrap bg-white text-[#080808]">
+                      {m.content}
+                    </div>
+                  )}
+                  {m.role === 'assistant' && m.meta?.summary && (
                     <div className="flex flex-wrap gap-1.5">
                       {m.meta?.summary?.caloriesToday !== undefined && (
                         <span className="text-[10px] px-2 py-0.5 rounded bg-white/[0.03] text-nx-dim border border-nx-border font-mono-num">
                           Base real consultada: {formatNum(m.meta.summary.caloriesToday)} kcal hoje · {m.meta.summary.mealsToday} refeições · {formatNum(m.meta.summary.waterMlToday)} ml água
                         </span>
                       )}
-                      {m.provider && <span className="text-[10px] px-2 py-0.5 rounded bg-white/[0.02] text-nx-dim border border-nx-border">{m.provider}</span>}
                     </div>
                   )}
                 </div>

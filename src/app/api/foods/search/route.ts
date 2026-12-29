@@ -47,7 +47,7 @@ export async function GET(req: Request) {
       // Filtros estritos por nutrientes não exigem match textual se q for filtro numérico puro
       if (score < 42) continue
       // Desempate: catálogo curado/verificado tem prioridade sobre itens em cache de fontes externas
-      const bonus = food.source_code === 'LABEL' ? 28 : food.source_code === 'TACO' ? 10 : food.source_code === 'TBCA' ? 8 : food.source_code === 'USDA' ? 6 : 0
+      const bonus = food.source_code === 'LABEL' ? 24 : food.source_code === 'TACO' ? 10 : food.source_code === 'TBCA' ? 8 : food.source_code === 'USDA' ? 6 : 0
       score += bonus
     } else {
       score = String(food.source_code) === 'TACO' ? 10 : 5

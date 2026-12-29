@@ -4,7 +4,7 @@ import React, { Suspense, useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Activity, Droplets, Dumbbell, Plus, RefreshCw, Scale, Trash2 } from 'lucide-react'
 import { useSession } from '@/components/shell'
-import { Badge, Button, Card, Input, Modal, PageSkeleton, ProgressBar, Select, StatCard, TabBar, Textarea, useToast } from '@/components/ui'
+import { Badge, Button, Card, Input, Modal, NumberField, PageSkeleton, ProgressBar, Select, StatCard, TabBar, Textarea, useToast } from '@/components/ui'
 import { CircumferenceChart, WeightEvolutionChart } from '@/components/charts'
 import { apiFetch, formatDateBR, formatNum, todayLocalStr } from '@/lib/client/api'
 import { HEALTH_CONDITION_OPTIONS, OBJECTIVES } from '@/lib/nutrition/types'
@@ -440,7 +440,7 @@ function EvolutionInner() {
                 <Input value={tForm.modality} onChange={(e) => setTForm({ ...tForm, modality: e.target.value })} placeholder="Ex: Musculação, Corrida..." required />
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div><label className="nx-label">Duração (min)</label><Input type="number" min={1} max={600} value={tForm.durationMin} onChange={(e) => setTForm({ ...tForm, durationMin: Number(e.target.value) })} required /></div>
+                <div><label className="nx-label">Duração (min)</label><NumberField min={1} max={600} allowDecimal={false} value={tForm.durationMin} onValueChange={(v) => setTForm({ ...tForm, durationMin: v })} required /></div>
                 <div>
                   <label className="nx-label">Intensidade</label>
                   <Select value={tForm.intensity} onChange={(e) => setTForm({ ...tForm, intensity: e.target.value })}>

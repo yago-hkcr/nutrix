@@ -22,7 +22,7 @@ import {
   Video,
   X,
 } from 'lucide-react'
-import { Badge, Button, Card, EmptyState, Input, Modal, PrepBadge, ProgressBar, Select, Textarea, useToast } from '@/components/ui'
+import { Badge, Button, Card, EmptyState, Input, Modal, PrepBadge, ProgressBar, Select, TabBar, Textarea, useToast } from '@/components/ui'
 import { FoodPickerModal } from '@/components/food-picker'
 import { apiFetch, compressImageFile, formatNum, todayLocalStr } from '@/lib/client/api'
 import { MEAL_TYPES, type FoodItem } from '@/lib/nutrition/types'
@@ -475,24 +475,16 @@ function ScannerInner() {
       )}
 
       {/* Seletor de modo */}
-      <div className="flex gap-1.5 p-1 rounded-xl bg-[#101012] border border-nx-border w-fit overflow-x-auto max-w-full">
-        {[
-          { id: 'photo', label: 'Foto / Câmera IA', icon: Camera },
-          { id: 'barcode', label: 'Código de barras', icon: Barcode },
-          { id: 'manual', label: 'Busca manual', icon: Search },
-        ].map((t) => {
-          const Icon = t.icon
-          return (
-            <button
-              key={t.id}
-              onClick={() => { setTab(t.id as any); if (t.id !== 'barcode') stopBarcodeScanner() }}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${tab === t.id ? 'bg-white text-[#080808]' : 'text-nx-muted hover:text-white'}`}
-            >
-              <Icon className="w-3.5 h-3.5" /> {t.label}
-            </button>
-          )
-        })}
-      </div>
+      <TabBar
+        ariaLabel="Modo do scanner"
+        value={tab}
+        onChange={(id) => { setTab(id as any); if (id !== 'barcode') stopBarcodeScanner() }}
+        tabs={[
+          { id: 'photo', label: 'Foto / Câmera IA', shortLabel: 'Foto IA', icon: Camera },
+          { id: 'barcode', label: 'Código de barras', shortLabel: 'Código', icon: Barcode },
+          { id: 'manual', label: 'Busca manual', shortLabel: 'Manual', icon: Search },
+        ]}
+      />
 
       {/* TAB FOTO / CÂMERA */}
       {tab === 'photo' && (

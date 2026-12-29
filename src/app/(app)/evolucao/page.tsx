@@ -4,7 +4,7 @@ import React, { Suspense, useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Activity, Droplets, Dumbbell, Plus, RefreshCw, Scale, Trash2 } from 'lucide-react'
 import { useSession } from '@/components/shell'
-import { Badge, Button, Card, Input, Modal, PageSkeleton, ProgressBar, Select, StatCard, Textarea, useToast } from '@/components/ui'
+import { Badge, Button, Card, Input, Modal, PageSkeleton, ProgressBar, Select, StatCard, TabBar, Textarea, useToast } from '@/components/ui'
 import { CircumferenceChart, WeightEvolutionChart } from '@/components/charts'
 import { apiFetch, formatDateBR, formatNum, todayLocalStr } from '@/lib/client/api'
 import { HEALTH_CONDITION_OPTIONS, OBJECTIVES } from '@/lib/nutrition/types'
@@ -179,20 +179,16 @@ function EvolutionInner() {
         <p className="text-sm text-nx-muted mt-1">Acompanhe medidas reais, consumo hídrico contextual e consistência de treinamento.</p>
       </div>
 
-      <div className="flex gap-1.5 p-1 rounded-xl bg-[#101012] border border-nx-border w-fit overflow-x-auto max-w-full">
-        {[
-          { id: 'corpo', label: 'Corpo e medidas', icon: Scale },
-          { id: 'hidratacao', label: 'Hidratação', icon: Droplets },
-          { id: 'treinos', label: 'Treinamentos', icon: Dumbbell },
-        ].map((t) => {
-          const Icon = t.icon
-          return (
-            <button key={t.id} onClick={() => setTab(t.id as Tab)} className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${tab === t.id ? 'bg-white text-[#080808]' : 'text-nx-muted hover:text-white'}`}>
-              <Icon className="w-3.5 h-3.5" /> {t.label}
-            </button>
-          )
-        })}
-      </div>
+      <TabBar
+        ariaLabel="Seções da evolução"
+        value={tab}
+        onChange={(id) => setTab(id as Tab)}
+        tabs={[
+          { id: 'corpo', label: 'Corpo e medidas', shortLabel: 'Corpo', icon: Scale },
+          { id: 'hidratacao', label: 'Hidratação', shortLabel: 'Hidratação', icon: Droplets },
+          { id: 'treinos', label: 'Treinamentos', shortLabel: 'Treinos', icon: Dumbbell },
+        ]}
+      />
 
       {tab === 'corpo' && (
         <div className="space-y-6">

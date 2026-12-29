@@ -308,7 +308,7 @@ export function Modal({
             <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="p-5 sm:p-6 overflow-y-auto overscroll-contain pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6">{children}</div>
+        <div className="p-5 sm:p-6 overflow-y-auto overscroll-contain pb-[max(1.25rem,var(--nx-safe-bottom))] sm:pb-6">{children}</div>
       </div>
     </div>,
     document.body,
@@ -483,6 +483,71 @@ export function WarningBanner({ warnings }: { warnings: { code: string; severity
           </div>
         </div>
       ))}
+    </div>
+  )
+}
+
+/**
+ * Barra de abas responsiva.
+ * - Até 3 abas: no celular vira grade de colunas iguais com rótulos curtos (shortLabel) e sem corte lateral;
+ *   a partir de sm volta ao formato pílula em linha única.
+ * - Muitas abas (wrap): no celular quebra em linhas, cada uma com o rótulo completo.
+ */
+export function TabBar<T extends string>({
+  tabs,
+  value,
+  onChange,
+  wrap = false,
+  ariaLabel,
+  className,
+}: {
+  tabs: { id: T; label: string; shortLabel?: string; icon?: React.ComponentType<{ className?: string }> }[]
+  value: T
+  onChange: (id: T) => void
+  wrap?: boolean
+  ariaLabel?: string
+  className?: string
+}) {
+  return (
+    <div
+      role="tablist"
+      aria-label={ariaLabel}
+      className={cn(
+        'p-1 rounded-xl bg-[#101012] border border-nx-border max-w-full',
+        wrap
+          ? 'flex flex-wrap gap-1.5 w-full sm:flex-nowrap sm:w-fit sm:overflow-x-auto'
+          : 'grid grid-flow-col auto-cols-fr gap-1 w-full sm:inline-flex sm:w-fit sm:overflow-x-auto',
+        className,
+      )}
+    >
+      {tabs.map((t) => {
+        const Icon = t.icon
+        const active = value === t.id
+        return (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(t.id)}
+            className={cn(
+              'inline-flex items-center justify-center gap-1.5 rounded-lg font-semibold whitespace-nowrap transition-all min-w-0 py-2 text-[11px] sm:text-xs',
+              wrap ? 'px-2.5 sm:px-4' : 'px-1.5 sm:px-4',
+              active ? 'bg-white text-[#080808]' : 'text-nx-muted hover:text-white',
+            )}
+          >
+            {Icon && <Icon className={cn('w-3.5 h-3.5 shrink-0', wrap && 'hidden sm:block')} />}
+            {t.shortLabel ? (
+              <>
+                <span className="sm:hidden">{t.shortLabel}</span>
+                <span className="hidden sm:inline">{t.label}</span>
+              </>
+            ) : (
+              t.label
+            )}
+          </button>
+        )
+      })}
     </div>
   )
 }

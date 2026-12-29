@@ -146,7 +146,7 @@ async function main() {
     await shot('plano-gerado')
 
     // Receitas: abre modal de nova receita e usa o seletor de ingredientes (aninhado)
-    await page.getByRole('button', { name: /^Receitas$/ }).click()
+    await page.getByRole('tab', { name: /Receitas/ }).click()
     await page.waitForTimeout(Math.round(800 * SLOW))
     await page.getByRole('button', { name: /Nova receita|Criar primeira receita/i }).first().click()
     const recipeDialog = page.locator('[role="dialog"][aria-label="Criar nova receita"]')
@@ -180,7 +180,7 @@ async function main() {
     else failed('Receita salva aparece na lista')
     await shot('plano-receitas')
 
-    await page.getByRole('button', { name: /Lista de compras/i }).click()
+    await page.getByRole('tab', { name: /Lista de compras/i }).click()
     await page.waitForTimeout(Math.round(1200 * SLOW))
     const shopText = await page.locator('main').innerText()
     if (/compras/i.test(shopText) && shopText.length > 200) pass('Lista de compras renderiza com o plano ativo')

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { AlertTriangle, CheckCircle2, Database, FileSpreadsheet, GitMerge, Play, Shield, ShieldAlert, Users, Cpu } from 'lucide-react'
 import { useSession } from '@/components/shell'
-import { Badge, Button, Card, EmptyState, Input, Modal, PageSkeleton, Select, StatCard, useToast } from '@/components/ui'
+import { Badge, Button, Card, EmptyState, Input, Modal, PageSkeleton, Select, StatCard, TabBar, useToast } from '@/components/ui'
 import { apiFetch, formatNum } from '@/lib/client/api'
 
 export default function AdminPage() {
@@ -148,22 +148,19 @@ export default function AdminPage() {
         <Button size="sm" variant="secondary" onClick={() => { loadMetrics(); toast('Métricas atualizadas.', 'info') }}>Atualizar dados</Button>
       </div>
 
-      <div className="flex gap-1.5 p-1 rounded-xl bg-[#101012] border border-nx-border w-fit overflow-x-auto max-w-full">
-        {[
+      <TabBar
+        wrap
+        ariaLabel="Seções do painel administrativo"
+        value={tab}
+        onChange={(id) => setTab(id as any)}
+        tabs={[
           { id: 'overview', label: 'Visão geral', icon: Shield },
           { id: 'api', label: 'APIs & Sincronização', icon: Database },
           { id: 'users', label: 'Usuários', icon: Users },
           { id: 'ai', label: 'IA & Custos', icon: Cpu },
           { id: 'foods', label: 'Alimentos & Duplicados', icon: GitMerge },
-        ].map((t) => {
-          const Icon = t.icon
-          return (
-            <button key={t.id} onClick={() => setTab(t.id as any)} className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${tab === t.id ? 'bg-white text-[#080808]' : 'text-nx-muted hover:text-white'}`}>
-              <Icon className="w-3.5 h-3.5" /> {t.label}
-            </button>
-          )
-        })}
-      </div>
+        ]}
+      />
 
       {tab === 'overview' && (
         <div className="space-y-5">

@@ -77,19 +77,28 @@ canvas {
   }
 }
 
-/* Safe areas (notch, câmera e barra de gestos) — ativadas pelo viewportFit: 'cover' */
+/* Safe areas (notch, câmera e barra de gestos).
+   - Navegador/PWA: env(safe-area-inset-*)
+   - App Android (Capacitor, edge-to-edge): o runtime nativo injeta --safe-area-inset-* no <html>
+     (SystemBars insetsHandling: 'css'); a cadeia de var() abaixo unifica os dois mundos. */
+:root {
+  --nx-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --nx-safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --nx-safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --nx-safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+}
 .pt-safe {
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: var(--nx-safe-top);
 }
 .pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: var(--nx-safe-bottom);
 }
 .px-safe {
-  padding-left: env(safe-area-inset-left, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
+  padding-left: var(--nx-safe-left);
+  padding-right: var(--nx-safe-right);
 }
 .pb-safe-nav {
-  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(6.5rem + var(--nx-safe-bottom));
 }
 @media (min-width: 1024px) {
   .pb-safe-nav {

@@ -210,7 +210,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {/* Conteúdo principal */}
         <div className="flex-1 min-w-0 flex flex-col">
           {/* Topbar */}
-          <header className="sticky top-0 z-30 h-16 border-b border-white/[0.06] nx-glass px-4 sm:px-6 lg:px-8 flex items-center justify-between">
+          <header className="sticky top-0 z-30 border-b border-white/[0.06] nx-glass pt-safe">
+            <div className="h-16 px-4 sm:px-6 lg:px-8 flex items-center justify-between">
             <div className="flex items-center gap-3 min-w-0">
               <button onClick={() => setDrawerOpen(true)} className="lg:hidden p-2 -ml-1 rounded-xl text-white hover:bg-white/[0.06]" aria-label="Abrir menu">
                 <Menu className="w-5 h-5" />
@@ -248,6 +249,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 {state.user.name.charAt(0).toUpperCase()}
               </Link>
+            </div>
             </div>
           </header>
 

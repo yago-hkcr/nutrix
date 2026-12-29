@@ -288,7 +288,7 @@ export default function FoodsPage() {
 
       {/* Resultados da base local */}
       <div>
-        <div className="flex items-center justify-between mb-3">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between mb-3">
           <h2 className="text-sm font-semibold text-white">Resultados na base ({formatNum(totalLocal)} encontrados)</h2>
           <span className="text-[11px] text-nx-dim">Busca tolerante a erros, acentos e sinônimos regionais</span>
         </div>

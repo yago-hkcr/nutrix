@@ -36,6 +36,14 @@ const config: CapacitorConfig = {
       backgroundColor: '#060809',
       overlaysWebView: false,
     },
+    // Android 15+ (targetSdk 36) força edge-to-edge: o plugin SystemBars injeta as variáveis
+    // --safe-area-inset-* no WebView (usadas pelo CSS .pt-safe/.pb-safe/.pb-safe-nav).
+    SystemBars: {
+      insetsHandling: 'css',
+      initialViewportFitValueHint: 'cover',
+      style: 'DARK',
+      hidden: false,
+    },
   },
 }
 

@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { useSession } from '@/components/shell'
-import { Badge, Button, Card, EmptyState, Input, Modal, PageSkeleton, PrepBadge, ProgressBar, Select, Textarea, WarningBanner, useToast } from '@/components/ui'
+import { Badge, Button, Card, EmptyState, Input, Modal, PageSkeleton, PrepBadge, ProgressBar, Select, TabBar, Textarea, WarningBanner, useToast } from '@/components/ui'
 import { FoodPickerModal } from '@/components/food-picker'
 import { apiFetch, downloadBlob, formatNum, todayLocalStr } from '@/lib/client/api'
 import { MEAL_TYPES, OBJECTIVES, type FoodItem, type MealType, type Objective } from '@/lib/nutrition/types'
@@ -302,24 +302,16 @@ function PlannerInner() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1.5 p-1 rounded-xl bg-[#101012] border border-nx-border w-fit overflow-x-auto max-w-full">
-        {[
-          { id: 'plano', label: 'Plano alimentar', icon: ChefHat },
-          { id: 'compras', label: 'Lista de compras', icon: ShoppingCart },
+      <TabBar
+        ariaLabel="Seções do planejamento"
+        value={tab}
+        onChange={(id) => setTab(id as Tab)}
+        tabs={[
+          { id: 'plano', label: 'Plano alimentar', shortLabel: 'Plano', icon: ChefHat },
+          { id: 'compras', label: 'Lista de compras', shortLabel: 'Compras', icon: ShoppingCart },
           { id: 'receitas', label: 'Receitas', icon: BookMarked },
-        ].map((t) => {
-          const Icon = t.icon
-          return (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id as Tab)}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${tab === t.id ? 'bg-white text-[#080808]' : 'text-nx-muted hover:text-white'}`}
-            >
-              <Icon className="w-3.5 h-3.5" /> {t.label}
-            </button>
-          )
-        })}
-      </div>
+        ]}
+      />
 
       {/* Gerador */}
       {genOpen && (
@@ -440,7 +432,7 @@ function PlannerInner() {
                 </div>
 
                 {planData.plan.scope === 'weekly' && (
-                  <div className="flex gap-1.5 mt-5 overflow-x-auto pb-1">
+                  <div className="flex flex-wrap gap-1.5 mt-5">
                     {planData.days.map((d: any) => (
                       <button
                         key={d.dayOfWeek}

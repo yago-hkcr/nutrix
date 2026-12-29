@@ -191,7 +191,7 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen overflow-x-clip">
       {/* ================= NAVBAR ================= */}
-      <header className="sticky top-0 z-40 nx-glass border-b border-white/[0.06]">
+      <header className="sticky top-0 z-40 nx-glass border-b border-white/[0.06] pt-safe">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
           <a href="#topo" className="inline-flex shrink-0" aria-label="NUTRIX — início">
             <NutrixLogo size={36} />
@@ -736,7 +736,7 @@ export default function LandingPage() {
               </div>
               <div className="mt-5 flex flex-wrap items-center justify-center lg:justify-start gap-x-5 gap-y-2 text-xs text-nx-muted">
                 <span className="inline-flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-[#d6ff3f]" /> Android 7.0 ou superior</span>
-                <span className="inline-flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-[#d6ff3f]" /> Grátis · ~5 MB</span>
+                <span className="inline-flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-[#d6ff3f]" /> Grátis · ~8 MB</span>
                 <span className="inline-flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-[#d6ff3f]" /> Funciona também no iPhone via PWA</span>
               </div>
             </div>
@@ -887,7 +887,7 @@ export default function LandingPage() {
             <div className="sm:hidden flex justify-center pt-2.5 pb-1">
               <span className="w-10 h-1 rounded-full bg-white/15" />
             </div>
-            <div className="p-5 sm:p-7 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+            <div className="p-5 sm:p-7 pb-[max(1.5rem,var(--nx-safe-bottom))]">
               <div className="flex items-start justify-between gap-3 mb-5">
                 <div className="flex items-center gap-3 min-w-0">
                   <NutrixMark size={38} />

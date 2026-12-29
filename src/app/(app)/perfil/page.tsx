@@ -8,6 +8,7 @@ import { useSession } from '@/components/shell'
 import { Badge, Button, Card, Input, Modal, Select, useToast } from '@/components/ui'
 import { apiFetch, downloadBlob, formatDateBR, formatNum } from '@/lib/client/api'
 import { AppPermissions } from '@/components/app-permissions'
+import { AppUpdaterCard } from '@/components/app-updater'
 import { OBJECTIVES } from '@/lib/nutrition/types'
 
 export default function ProfilePage() {
@@ -118,6 +119,9 @@ export default function ProfilePage() {
 
       {/* Permissões nativas (somente no app Android) */}
       <AppPermissions />
+
+      {/* Atualizações do app (somente no app Android) */}
+      <AppUpdaterCard />
 
       {/* Metodologia */}
       {currentGoal && (

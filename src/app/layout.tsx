@@ -3,6 +3,7 @@ import './globals.css'
 import { ToastProvider } from '@/components/ui'
 import { PwaRegister } from '@/components/pwa-register'
 import { NativeBootstrap } from '@/components/native-bootstrap'
+import { AutoUpdateGate } from '@/components/app-updater'
 
 export const metadata: Metadata = {
   title: 'NUTRIX — Your body. Your performance.',
@@ -62,6 +63,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           {children}
           <PwaRegister />
           <NativeBootstrap />
+          <AutoUpdateGate />
         </ToastProvider>
       </body>
     </html>

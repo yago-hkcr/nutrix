@@ -59,3 +59,153 @@ function blobToDataUrl(blob: Blob): Promise<string> {
     fr.readAsDataURL(blob)
   })
 }
+
+// ============================================================================
+// Permissões nativas (câmera, notificações), ajustes do sistema e lembretes
+// ============================================================================
+
+export type NativePermState = 'granted' | 'denied' | 'prompt' | 'prompt-with-rationale' | 'limited' | 'unknown'
+
+export interface NativePermissionsStatus {
+  camera: NativePermState
+  notifications: NativePermState
+}
+
+function normalizePerm(v: unknown): NativePermState {
+  const s = String(v || '').toLowerCase()
+  if (['granted', 'denied', 'prompt', 'prompt-with-rationale', 'limited'].includes(s)) return s as NativePermState
+  return 'unknown'
+}
+
+/** Lê o estado atual das permissões de câmera e notificações (somente no app nativo). */
+export async function checkNativePermissions(): Promise<NativePermissionsStatus> {
+  const out: NativePermissionsStatus = { camera: 'unknown', notifications: 'unknown' }
+  if (!isNativeApp()) return out
+  try {
+    const { Camera } = await import('@capacitor/camera')
+    const p = await Camera.checkPermissions()
+    out.camera = normalizePerm((p as any).camera)
+  } catch {}
+  try {
+    const { LocalNotifications } = await import('@capacitor/local-notifications')
+    const p = await LocalNotifications.checkPermissions()
+    out.notifications = normalizePerm((p as any).display)
+  } catch {}
+  return out
+}
+
+/** Solicita a permissão de câmera ao sistema (abre o diálogo nativo do Android). */
+export async function requestNativeCameraPermission(): Promise<NativePermState> {
+  if (!isNativeApp()) return 'unknown'
+  try {
+    const { Camera } = await import('@capacitor/camera')
+    const p = await Camera.requestPermissions({ permissions: ['camera'] })
+    return normalizePerm((p as any).camera)
+  } catch {
+    return 'denied'
+  }
+}
+
+/** Solicita a permissão de notificações ao sistema (Android 13+). */
+export async function requestNativeNotificationPermission(): Promise<NativePermState> {
+  if (!isNativeApp()) return 'unknown'
+  try {
+    const { LocalNotifications } = await import('@capacitor/local-notifications')
+    const p = await LocalNotifications.requestPermissions()
+    return normalizePerm((p as any).display)
+  } catch {
+    return 'denied'
+  }
+}
+
+/** Abre a tela de ajustes do Android: detalhes do app (permissões) ou notificações do app. */
+export async function openNativeAppSettings(section: 'app' | 'notifications' = 'app'): Promise<void> {
+  if (!isNativeApp()) return
+  try {
+    const { NativeSettings, AndroidSettings } = await import('capacitor-native-settings')
+    await NativeSettings.openAndroid({ option: section === 'notifications' ? AndroidSettings.AppNotification : AndroidSettings.ApplicationDetails })
+  } catch {}
+}
+
+/** Volta ao app (o usuário pode ter mudado permissões nos ajustes do Android). */
+export async function onNativeResume(cb: () => void): Promise<() => void> {
+  if (!isNativeApp()) return () => {}
+  try {
+    const { App } = await import('@capacitor/app')
+    const handle = await App.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) cb()
+    })
+    return () => handle.remove()
+  } catch {
+    return () => {}
+  }
+}
+
+export const REMINDERS_STORAGE_KEY = 'nutrix_reminders_v1'
+const REMINDER_CHANNEL = 'nutrix-lembretes'
+const REMINDERS: { id: number; hour: number; minute: number; title: string; body: string }[] = [
+  { id: 9001, hour: 8, minute: 0, title: 'Bom dia! Registre seu café da manhã', body: 'Abra o NUTRIX e comece o dia batendo a meta de proteína.' },
+  { id: 9002, hour: 12, minute: 0, title: 'Hora do almoço', body: 'Fotografe a refeição no Scanner IA e veja os macros na hora.' },
+  { id: 9003, hour: 16, minute: 0, title: 'Lanche e hidratação', body: 'Beba água e registre o lanche da tarde no diário.' },
+  { id: 9004, hour: 19, minute: 0, title: 'Hora do jantar', body: 'Registre o jantar para manter o diário em dia.' },
+  { id: 9005, hour: 21, minute: 0, title: 'Fechamento do dia', body: 'Confira no dashboard se você bateu as metas de hoje.' },
+]
+
+export function getRemindersPreference(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    return window.localStorage.getItem(REMINDERS_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function setRemindersPreference(on: boolean) {
+  try {
+    if (on) window.localStorage.setItem(REMINDERS_STORAGE_KEY, '1')
+    else window.localStorage.removeItem(REMINDERS_STORAGE_KEY)
+  } catch {}
+}
+
+/** Agenda (ou reagenda) os lembretes diários locais de refeições/água. Retorna false se a permissão for negada. */
+export async function enableNativeReminders(): Promise<boolean> {
+  if (!isNativeApp()) return false
+  const { LocalNotifications } = await import('@capacitor/local-notifications')
+  let perm = await LocalNotifications.checkPermissions()
+  if (perm.display !== 'granted') perm = await LocalNotifications.requestPermissions()
+  if (perm.display !== 'granted') return false
+  try {
+    await LocalNotifications.createChannel({
+      id: REMINDER_CHANNEL,
+      name: 'Lembretes NUTRIX',
+      description: 'Lembretes de refeições, hidratação e fechamento do dia',
+      importance: 4,
+      visibility: 1,
+      vibration: true,
+    })
+  } catch {}
+  await LocalNotifications.cancel({ notifications: REMINDERS.map((r) => ({ id: r.id })) }).catch(() => {})
+  await LocalNotifications.schedule({
+    notifications: REMINDERS.map((r) => ({
+      id: r.id,
+      title: r.title,
+      body: r.body,
+      channelId: REMINDER_CHANNEL,
+      schedule: { on: { hour: r.hour, minute: r.minute }, repeats: true, allowWhileIdle: true },
+      isExactNotification: false,
+    })) as any,
+  })
+  setRemindersPreference(true)
+  return true
+}
+
+/** Cancela os lembretes diários locais. */
+export async function disableNativeReminders(): Promise<void> {
+  if (isNativeApp()) {
+    try {
+      const { LocalNotifications } = await import('@capacitor/local-notifications')
+      await LocalNotifications.cancel({ notifications: REMINDERS.map((r) => ({ id: r.id })) })
+    } catch {}
+  }
+  setRemindersPreference(false)
+}

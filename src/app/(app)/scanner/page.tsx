@@ -25,7 +25,7 @@ import {
 import { Badge, Button, Card, EmptyState, Input, Modal, PrepBadge, ProgressBar, Select, TabBar, Textarea, useToast } from '@/components/ui'
 import { FoodPickerModal } from '@/components/food-picker'
 import { apiFetch, compressImageDataUrl, compressImageFile, formatNum, todayLocalStr } from '@/lib/client/api'
-import { isNativeApp, pickNativePhotos, takeNativePhoto } from '@/lib/client/native'
+import { isNativeApp, openNativeAppSettings, pickNativePhotos, requestNativeCameraPermission, takeNativePhoto } from '@/lib/client/native'
 import { MEAL_TYPES, type FoodItem } from '@/lib/nutrition/types'
 import { scaleNutrients } from '@/lib/nutrition/engine'
 
@@ -56,6 +56,7 @@ function ScannerInner() {
   const streamRef = useRef<MediaStream | null>(null)
   const [cameraOn, setCameraOn] = useState(false)
   const [isNative, setIsNative] = useState(false)
+  const [cameraPermDenied, setCameraPermDenied] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
   const galleryInputRef = useRef<HTMLInputElement | null>(null)
   const captureInputRef = useRef<HTMLInputElement | null>(null)
@@ -165,6 +166,17 @@ function ScannerInner() {
     }
     setCompressing(true)
     try {
+      // Permissão de câmera: se ainda não concedida, o Android mostra o diálogo nativo do sistema
+      const { Camera } = await import('@capacitor/camera')
+      let perm = await Camera.checkPermissions()
+      if (perm.camera !== 'granted') perm = await Camera.requestPermissions({ permissions: ['camera'] })
+      if (perm.camera !== 'granted') {
+        setCameraPermDenied(true)
+        setCameraError('A permissão de câmera não foi concedida. Toque em "Permitir câmera" para tentar de novo ou abra os ajustes do aparelho e ative Câmera para o NUTRIX.')
+        return
+      }
+      setCameraPermDenied(false)
+      setCameraError(null)
       const dataUrl = await takeNativePhoto()
       if (!dataUrl) return
       const compressed = await compressImageDataUrl(dataUrl)
@@ -555,7 +567,19 @@ function ScannerInner() {
                   </div>
 
                   {cameraError && (
-                    <div className="p-3 rounded-xl bg-[#f25555]/[0.08] border border-[#f25555]/30 text-xs text-[#ffb4b4] leading-relaxed">{cameraError}</div>
+                    <div className="p-3 rounded-xl bg-[#f25555]/[0.08] border border-[#f25555]/30 text-xs text-[#ffb4b4] leading-relaxed space-y-2.5">
+                      <p>{cameraError}</p>
+                      {cameraPermDenied && (
+                        <div className="flex flex-wrap gap-2">
+                          <Button size="sm" variant="primary" onClick={async () => { const r = await requestNativeCameraPermission(); if (r === 'granted') { setCameraPermDenied(false); setCameraError(null); openNativeCamera() } }}>
+                            <Camera className="w-3.5 h-3.5" /> Permitir câmera
+                          </Button>
+                          <Button size="sm" variant="secondary" onClick={() => openNativeAppSettings('app')}>
+                            Abrir ajustes do app
+                          </Button>
+                        </div>
+                      )}
+                    </div>
                   )}
 
                   <div className="grid grid-cols-1 gap-2">

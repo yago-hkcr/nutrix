@@ -79,10 +79,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          NOTES="Aplicativo Android do NUTRIX (ícone e splash próprios, carrega o app publicado em https://nutrix-osi7.onrender.com com login e dados sincronizados no Turso). Baixe o arquivo nutrix.apk, permita a instalação de fontes desconhecidas e instale no Android 7.0+. Assinado com chave de release fixa: as próximas versões instalam por cima sem precisar desinstalar. Versão 1.1.0: câmera e galeria nativas (sem mensagens de navegador), splash nativo durante a abertura, botão Voltar do Android tratado, modo app (sem seleção de texto/overscroll) e catálogo em português com busca genérica (peixe, carne, frango, salada...)."
-          if ! gh release view v1.1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create v1.1.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "NUTRIX 1.1.0 — app Android (APK)" --notes "$NOTES"
+          NOTES="Aplicativo Android do NUTRIX (ícone e splash próprios, carrega o app publicado em https://nutrix-osi7.onrender.com com login e dados sincronizados no Turso). Baixe o arquivo nutrix.apk, permita a instalação de fontes desconhecidas e instale no Android 7.0+. Assinado com chave de release fixa: as próximas versões instalam por cima sem precisar desinstalar. Versão 1.2.0: central de permissões do app (câmera, notificações e ajustes do sistema), lembretes diários locais de refeições/água, pedido de permissão de câmera com orientação quando negada, além da câmera/galeria nativas e do catálogo em português."
+          if ! gh release view v1.2.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create v1.2.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "NUTRIX 1.2.0 — app Android (APK)" --notes "$NOTES"
           else
-            gh release edit v1.1.0 --repo "$GITHUB_REPOSITORY" --notes "$NOTES"
+            gh release edit v1.2.0 --repo "$GITHUB_REPOSITORY" --notes "$NOTES"
           fi
-          gh release upload v1.1.0 nutrix.apk --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload v1.2.0 nutrix.apk --repo "$GITHUB_REPOSITORY" --clobber

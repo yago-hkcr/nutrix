@@ -7,6 +7,7 @@ import { Download, ExternalLink, FlaskConical, Globe, LogOut, ShieldCheck, Trash
 import { useSession } from '@/components/shell'
 import { Badge, Button, Card, Input, Modal, Select, useToast } from '@/components/ui'
 import { apiFetch, downloadBlob, formatDateBR, formatNum } from '@/lib/client/api'
+import { AppPermissions } from '@/components/app-permissions'
 import { OBJECTIVES } from '@/lib/nutrition/types'
 
 export default function ProfilePage() {
@@ -114,6 +115,9 @@ export default function ProfilePage() {
           </div>
         )}
       </Card>
+
+      {/* Permissões nativas (somente no app Android) */}
+      <AppPermissions />
 
       {/* Metodologia */}
       {currentGoal && (

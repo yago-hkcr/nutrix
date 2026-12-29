@@ -209,3 +209,15 @@ export async function disableNativeReminders(): Promise<void> {
   }
   setRemindersPreference(false)
 }
+
+/** Versão instalada do app nativo (ex.: "1.2.1"). Retorna null no navegador/PWA. */
+export async function getNativeAppVersion(): Promise<string | null> {
+  if (!isNativeApp()) return null
+  try {
+    const { App } = await import('@capacitor/app')
+    const info = await App.getInfo()
+    return info.version || null
+  } catch {
+    return null
+  }
+}

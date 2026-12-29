@@ -7,6 +7,7 @@ import {
   checkNativePermissions,
   disableNativeReminders,
   enableNativeReminders,
+  getNativeAppVersion,
   getRemindersPreference,
   isNativeApp,
   onNativeResume,
@@ -62,6 +63,7 @@ export function AppPermissions() {
   const [status, setStatus] = useState<NativePermissionsStatus>({ camera: 'unknown', notifications: 'unknown' })
   const [remindersOn, setRemindersOn] = useState(false)
   const [busy, setBusy] = useState<'camera' | 'notifications' | 'reminders' | null>(null)
+  const [appVersion, setAppVersion] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
     const s = await checkNativePermissions()
@@ -73,6 +75,7 @@ export function AppPermissions() {
     if (!isNativeApp()) return
     setNative(true)
     refresh()
+    getNativeAppVersion().then(setAppVersion)
     let dispose: (() => void) | undefined
     onNativeResume(() => refresh()).then((d) => (dispose = d))
     return () => dispose?.()
@@ -141,7 +144,7 @@ export function AppPermissions() {
           </h3>
           <p className="text-xs text-nx-muted mt-1">Habilite os recursos nativos do NUTRIX no seu celular. Você pode alterar tudo depois nos ajustes do Android.</p>
         </div>
-        <Badge tone="accent">App Android</Badge>
+        <Badge tone="accent">{appVersion ? `App Android v${appVersion}` : 'App Android'}</Badge>
       </div>
 
       {/* Câmera */}

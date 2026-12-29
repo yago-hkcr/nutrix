@@ -274,7 +274,7 @@ O NUTRIX pode ser instalado no celular de duas formas, ambas gratuitas:
 
 | Forma | Como instalar | Observação |
 |---|---|---|
-| **App Android (APK)** | Baixe em **https://github.com/yago-hkcr/nutrix/releases/latest/download/nutrix.apk** (Release `v1.2.0`), permita "instalar de fontes desconhecidas" e abra o arquivo | Android 7.0+ · ~11 MB · ícone adaptativo, splash e tema escuro nativos |
+| **App Android (APK)** | Baixe em **https://github.com/yago-hkcr/nutrix/releases/latest/download/nutrix.apk** (Release `v1.2.1`), permita "instalar de fontes desconhecidas" e abra o arquivo | Android 7.0+ · ~11 MB · ícone adaptativo, splash e tema escuro nativos |
 | **PWA** | No site, toque em **Instalar como app** (ou menu do navegador → "Instalar app" / "Adicionar à tela de início") | Funciona também no iPhone (Safari → Compartilhar → Adicionar à Tela de Início) |
 
 **Como o APK funciona (Capacitor 8):** o app nativo (`com.nutrix.app`, projeto em `android/`, config em `capacitor.config.ts`) abre um WebView em tela cheia carregando o NUTRIX publicado em `https://nutrix-osi7.onrender.com` — portanto login, diário, planos e dados no Turso são os mesmos da web, sempre atualizados sem precisar reinstalar o APK. Recursos nativos: ícone adaptativo e splash da marca (`assets/` → `android/app/src/main/res`), splash mantido durante a abertura (cold start) e escondido quando o app monta, **câmera e galeria nativas** no Scanner via `@capacitor/camera` (sem mensagens de permissão de navegador), botão Voltar do Android tratado com `@capacitor/app` (fecha modal → volta no histórico → sai), tema escuro `#060809` com safe areas via `SystemBars` (edge-to-edge do Android 15+) e modo app sem seleção de texto, overscroll ou brilho de toque.
@@ -294,7 +294,7 @@ npm run app:sync
 npm run app:apk           # gera android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-O repositório também tem o workflow **`.github/workflows/android-apk.yml`** (GitHub Actions): a cada push que altera `android/`, `capacitor.config.ts`, `package.json` ou `assets/` — ou manualmente em *Actions → Android APK → Run workflow* — ele roda `npm ci`, `npx cap sync android`, `./gradlew assembleRelease` (assinado) e publica o arquivo **`nutrix.apk`** na Release `v1.2.0` (além do artifact do run). O APK publicado na Release é **assinado com chave de release fixa** (guardada nos GitHub Secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` e `ANDROID_KEY_PASSWORD`; sem esses secrets o workflow cai automaticamente para um build debug). Por usar sempre a mesma chave, as próximas versões instalam por cima da anterior sem precisar desinstalar — o `npm run app:apk` local gera um APK debug (assinatura de depuração, só para testes). Para publicar na Play Store seria necessário gerar um Android App Bundle (.aab) e ter conta de desenvolvedor.
+O repositório também tem o workflow **`.github/workflows/android-apk.yml`** (GitHub Actions): a cada push que altera `android/`, `capacitor.config.ts`, `package.json` ou `assets/` — ou manualmente em *Actions → Android APK → Run workflow* — ele roda `npm ci`, `npx cap sync android`, `./gradlew assembleRelease` (assinado) e publica o arquivo **`nutrix.apk`** na Release `v1.2.1` (além do artifact do run). O APK publicado na Release é **assinado com chave de release fixa** (guardada nos GitHub Secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` e `ANDROID_KEY_PASSWORD`; sem esses secrets o workflow cai automaticamente para um build debug). Por usar sempre a mesma chave, as próximas versões instalam por cima da anterior sem precisar desinstalar — o `npm run app:apk` local gera um APK debug (assinatura de depuração, só para testes). Para publicar na Play Store seria necessário gerar um Android App Bundle (.aab) e ter conta de desenvolvedor.
 
 ---
 
@@ -328,7 +328,7 @@ scripts/                     # e2e-verify.mjs (HTTP), mobile-audit.mjs (responsi
 android/                     # Projeto Android nativo gerado pelo Capacitor (com.nutrix.app)
 assets/                      # Ícone e splash de origem (1024/2732 px) usados por capacitor-assets
 capacitor.config.ts          # Config do app Android (URL do app, splash, status bar)
-.github/workflows/           # android-apk.yml — compila o APK e publica na Release v1.2.0
+.github/workflows/           # android-apk.yml — compila o APK e publica na Release v1.2.1
 render.yaml                  # Blueprint Render (plano free) — Web Service Node + health check
 .node-version                # Node 22 (exigido pelo node:sqlite)
 supabase/schema.sql          # Script PostgreSQL + RLS opcional para migração futura

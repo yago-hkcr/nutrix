@@ -16,6 +16,7 @@ import crypto from 'node:crypto'
 import { SCHEMA_SQL } from './schema'
 import { TACO_SEED, USDA_SEED, type SeedFood } from './seed-foods'
 import { LABEL_SEED } from './seed-branded'
+import { BR_GENERIC_SEED } from './seed-br-generic'
 import { normalizeText } from '../nutrition/food-search'
 import { createSqliteDriver, createTursoDriver, type DbDriver, type DbExecutor, type RunResult, type SqlArg, type Statement } from './driver'
 
@@ -165,6 +166,7 @@ async function syncSeedFoods(driver: DbDriver): Promise<void> {
   for (const [sourceId, list] of [
     [tacoId, TACO_SEED],
     [usdaId, USDA_SEED],
+    [usdaId, BR_GENERIC_SEED],
     [labelId, labelId ? LABEL_SEED : []],
   ] as [number, SeedFood[]][]) {
     for (const f of list) {

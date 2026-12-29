@@ -101,7 +101,7 @@ async function main() {
 
     await picker.locator('input').first().fill('arroz')
     await page.waitForTimeout(Math.round(900 * SLOW))
-    const firstResult = picker.locator('div.cursor-pointer').first()
+    const firstResult = picker.locator('button[aria-busy]').first()
     await firstResult.waitFor({ state: 'visible', timeout: 5000 * SLOW })
     const firstName = (await firstResult.innerText()).split('\n')[0].trim()
     await firstResult.click()
@@ -165,7 +165,7 @@ async function main() {
     else failed('Seletor de ingrediente fica acima do modal de receita', JSON.stringify(layers2))
     await ingPicker.locator('input').first().fill('frango')
     await page.waitForTimeout(Math.round(900 * SLOW))
-    await ingPicker.locator('div.cursor-pointer').first().click()
+    await ingPicker.locator('button[aria-busy]').first().click()
     await ingPicker.getByText(/Quantidade em gramas/i).waitFor({ state: 'visible', timeout: 5000 * SLOW })
     await ingPicker.getByRole('button', { name: /Adicionar ingrediente|Adicionar à receita|Confirmar/i }).last().click()
     await ingPicker.waitFor({ state: 'detached', timeout: 5000 * SLOW }).catch(() => {})

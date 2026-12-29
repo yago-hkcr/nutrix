@@ -24,7 +24,8 @@ import {
 } from 'lucide-react'
 import { Badge, Button, Card, EmptyState, Input, Modal, PrepBadge, ProgressBar, Select, TabBar, Textarea, useToast } from '@/components/ui'
 import { FoodPickerModal } from '@/components/food-picker'
-import { apiFetch, compressImageFile, formatNum, todayLocalStr } from '@/lib/client/api'
+import { apiFetch, compressImageDataUrl, compressImageFile, formatNum, todayLocalStr } from '@/lib/client/api'
+import { isNativeApp, pickNativePhotos, takeNativePhoto } from '@/lib/client/native'
 import { MEAL_TYPES, type FoodItem } from '@/lib/nutrition/types'
 import { scaleNutrients } from '@/lib/nutrition/engine'
 
@@ -54,6 +55,7 @@ function ScannerInner() {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const [cameraOn, setCameraOn] = useState(false)
+  const [isNative, setIsNative] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
   const galleryInputRef = useRef<HTMLInputElement | null>(null)
   const captureInputRef = useRef<HTMLInputElement | null>(null)
@@ -100,6 +102,7 @@ function ScannerInner() {
   useEffect(() => {
     apiFetch('/api/ai/status').then(setAiStatus).catch(() => {})
     setSupportsBarcodeDetector(typeof window !== 'undefined' && 'BarcodeDetector' in window)
+    setIsNative(isNativeApp())
     return () => {
       stopCamera()
       stopBarcodeScanner()
@@ -148,6 +151,55 @@ function ScannerInner() {
         setCameraError(`Não foi possível abrir a câmera: ${err?.message || err?.name || 'erro desconhecido'}. Você ainda pode enviar fotos da galeria ou pesquisar manualmente.`)
       }
       setCameraOn(false)
+    }
+  }
+
+  // ===== App Android (Capacitor): câmera e galeria nativas =====
+  async function openNativeCamera() {
+    setCameraError(null)
+    setScanResult(null)
+    setSavedMealSuccess(false)
+    if (images.length >= 4) {
+      toast('Máximo de 4 fotos por análise.', 'info')
+      return
+    }
+    setCompressing(true)
+    try {
+      const dataUrl = await takeNativePhoto()
+      if (!dataUrl) return
+      const compressed = await compressImageDataUrl(dataUrl)
+      setImages((prev) => [...prev, compressed].slice(0, 4))
+      toast('Foto capturada! Você pode adicionar mais ângulos ou analisar agora.', 'success')
+    } catch (err: any) {
+      if (!/cancel/i.test(String(err?.message || err))) {
+        toast('Não foi possível abrir a câmera. Verifique a permissão de câmera nas configurações do aparelho.', 'error')
+      }
+    } finally {
+      setCompressing(false)
+    }
+  }
+
+  async function openNativeGallery() {
+    setCameraError(null)
+    setScanResult(null)
+    setSavedMealSuccess(false)
+    const remaining = 4 - images.length
+    if (remaining <= 0) {
+      toast('Máximo de 4 fotos por análise.', 'info')
+      return
+    }
+    setCompressing(true)
+    try {
+      const picked = await pickNativePhotos(remaining)
+      if (!picked.length) return
+      const compressed: string[] = []
+      for (const d of picked.slice(0, remaining)) compressed.push(await compressImageDataUrl(d))
+      setImages((prev) => [...prev, ...compressed].slice(0, 4))
+      if (compressed.length) toast(`${compressed.length} imagem(ns) otimizada(s) e pronta(s) para análise.`, 'success')
+    } catch (err: any) {
+      if (!/cancel/i.test(String(err?.message || err))) toast('Não foi possível abrir a galeria do celular.', 'error')
+    } finally {
+      setCompressing(false)
     }
   }
 
@@ -491,44 +543,72 @@ function ScannerInner() {
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
           <div className="lg:col-span-2 space-y-4">
             <Card className="p-5 space-y-4">
-              {/* Área de visualização da câmera */}
-              <div className="relative rounded-xl overflow-hidden bg-black border border-nx-border aspect-[4/3] flex items-center justify-center">
-                {cameraOn ? (
-                  <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
-                ) : (
-                  <div className="text-center p-6">
-                    <Camera className="w-10 h-10 text-nx-dim mx-auto mb-3" />
-                    <p className="text-xs text-nx-muted">Câmera desligada. Permita o acesso para fotografar sua refeição direto aqui.</p>
+              {isNative ? (
+                <>
+                  {/* App Android: câmera e galeria nativas do sistema (sem mensagens de navegador) */}
+                  <div className="relative rounded-xl overflow-hidden bg-black border border-nx-border aspect-[4/3] flex items-center justify-center">
+                    <div className="text-center p-6">
+                      <Camera className="w-10 h-10 text-[#d6ff3f] mx-auto mb-3" />
+                      <p className="text-sm font-medium text-white">Câmera do celular</p>
+                      <p className="text-xs text-nx-muted mt-1">Toque em <span className="text-white font-medium">Tirar foto</span> para fotografar a refeição ou escolha imagens da galeria.</p>
+                    </div>
                   </div>
-                )}
-              </div>
 
-              {cameraError && (
-                <div className="p-3 rounded-xl bg-[#f25555]/[0.08] border border-[#f25555]/30 text-xs text-[#ffb4b4] leading-relaxed">{cameraError}</div>
+                  {cameraError && (
+                    <div className="p-3 rounded-xl bg-[#f25555]/[0.08] border border-[#f25555]/30 text-xs text-[#ffb4b4] leading-relaxed">{cameraError}</div>
+                  )}
+
+                  <div className="grid grid-cols-1 gap-2">
+                    <Button variant="primary" size="lg" onClick={openNativeCamera} loading={compressing} disabled={images.length >= 4}>
+                      <Camera className="w-4 h-4" /> Tirar foto
+                    </Button>
+                    <Button variant="secondary" onClick={openNativeGallery} disabled={compressing || images.length >= 4}>
+                      <ImagePlus className="w-4 h-4" /> Escolher da galeria
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Navegador/PWA: câmera via getUserMedia + upload */}
+                  <div className="relative rounded-xl overflow-hidden bg-black border border-nx-border aspect-[4/3] flex items-center justify-center">
+                    {cameraOn ? (
+                      <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="text-center p-6">
+                        <Camera className="w-10 h-10 text-nx-dim mx-auto mb-3" />
+                        <p className="text-xs text-nx-muted">Câmera desligada. Permita o acesso para fotografar sua refeição direto aqui.</p>
+                      </div>
+                    )}
+                  </div>
+
+                  {cameraError && (
+                    <div className="p-3 rounded-xl bg-[#f25555]/[0.08] border border-[#f25555]/30 text-xs text-[#ffb4b4] leading-relaxed">{cameraError}</div>
+                  )}
+
+                  <div className="grid grid-cols-1 gap-2">
+                    {!cameraOn ? (
+                      <Button variant="primary" onClick={startCamera}><Video className="w-4 h-4" /> Abrir câmera ao vivo</Button>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button variant="primary" onClick={captureFromVideo} disabled={images.length >= 4}><Camera className="w-4 h-4" /> Capturar foto</Button>
+                        <Button variant="secondary" onClick={stopCamera}>Fechar câmera</Button>
+                      </div>
+                    )}
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button variant="secondary" onClick={() => captureInputRef.current?.click()} disabled={compressing}>
+                        <Camera className="w-4 h-4" /> Câmera do celular
+                      </Button>
+                      <Button variant="secondary" onClick={() => galleryInputRef.current?.click()} loading={compressing}>
+                        <ImagePlus className="w-4 h-4" /> Galeria (múltiplas)
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Inputs nativos escondidos */}
+                  <input ref={captureInputRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={handleFileSelection} className="hidden" />
+                  <input ref={galleryInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={handleFileSelection} className="hidden" />
+                </>
               )}
-
-              <div className="grid grid-cols-1 gap-2">
-                {!cameraOn ? (
-                  <Button variant="primary" onClick={startCamera}><Video className="w-4 h-4" /> Abrir câmera ao vivo</Button>
-                ) : (
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button variant="primary" onClick={captureFromVideo} disabled={images.length >= 4}><Camera className="w-4 h-4" /> Capturar foto</Button>
-                    <Button variant="secondary" onClick={stopCamera}>Fechar câmera</Button>
-                  </div>
-                )}
-                <div className="grid grid-cols-2 gap-2">
-                  <Button variant="secondary" onClick={() => captureInputRef.current?.click()} disabled={compressing}>
-                    <Camera className="w-4 h-4" /> Câmera do celular
-                  </Button>
-                  <Button variant="secondary" onClick={() => galleryInputRef.current?.click()} loading={compressing}>
-                    <ImagePlus className="w-4 h-4" /> Galeria (múltiplas)
-                  </Button>
-                </div>
-              </div>
-
-              {/* Inputs nativos escondidos */}
-              <input ref={captureInputRef} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={handleFileSelection} className="hidden" />
-              <input ref={galleryInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={handleFileSelection} className="hidden" />
 
               <div className="pt-3 border-t border-nx-border space-y-3">
                 <div>
@@ -750,7 +830,7 @@ function ScannerInner() {
                   <Button size="sm" variant="danger" onClick={stopBarcodeScanner}>Parar leitor óptico</Button>
                 )
               ) : (
-                <p className="text-xs text-nx-dim">Seu navegador não oferece decodificação óptica nativa (BarcodeDetector) — digite os dígitos ou use seu leitor externo USB.</p>
+                <p className="text-xs text-nx-dim">{isNative ? 'Digite os números do código de barras abaixo para consultar o produto (a consulta é real e gratuita).' : 'Seu navegador não oferece decodificação óptica nativa (BarcodeDetector) — digite os dígitos ou use seu leitor externo USB.'}</p>
               )}
             </div>
 

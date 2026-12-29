@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useEffect, useRef, useState } from 'react'
-import { Search, Plus, Loader2, Globe, Database, AlertCircle } from 'lucide-react'
+import { Search, Plus, Loader2, Globe, Database, AlertCircle, Check, ChevronRight } from 'lucide-react'
 import { Button, Input, Select, Modal, Badge, PrepBadge, Skeleton, useToast } from './ui'
 import { apiFetch, formatNum } from '@/lib/client/api'
 import { FOOD_CATEGORIES, type FoodItem } from '@/lib/nutrition/types'
@@ -36,7 +36,11 @@ export function FoodPickerModal({
   const [selected, setSelected] = useState<FoodItem | null>(null)
   const [grams, setGrams] = useState(100)
   const [portions, setPortions] = useState<{ label: string; weight_g: number }[]>([])
+  const [loadingPortions, setLoadingPortions] = useState(false)
+  const [picking, setPicking] = useState<number | null>(null)
   const firstReq = useRef(0)
+  const pickReq = useRef(0)
+  const topRef = useRef<HTMLDivElement | null>(null)
 
   async function runSearch(mode: 'local' | 'off' | 'usda', query = q) {
     const reqId = ++firstReq.current
@@ -55,7 +59,7 @@ export function FoodPickerModal({
       if (mode === 'local') {
         setItems(res.local)
         if (query.trim() && res.totalLocal === 0) {
-          setLiveMessage('Nada encontrado na base local. Experimente as abas Open Food Facts (sem chave) ou USDA acima.')
+          setLiveMessage(`Nenhum alimento encontrado para "${query.trim()}" na base local. Tente outro nome (ex.: peixe, frango, arroz) ou use as abas Open Food Facts / USDA acima.`)
         }
       } else {
         setItems(res.external || [])
@@ -75,24 +79,50 @@ export function FoodPickerModal({
   useEffect(() => {
     if (!open) return
     setSelected(null)
+    setPicking(null)
+    setLiveMessage(null)
     const timer = setTimeout(() => runSearch('local', q), 280)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, q, category, prepState, tab])
 
+  // Ao escolher um alimento, volta ao topo do modal (no celular o conteúdo podia ficar rolado no meio da tela)
+  useEffect(() => {
+    if (!selected) return
+    const t = setTimeout(() => topRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' }), 30)
+    return () => clearTimeout(t)
+  }, [selected])
+
   async function pickFood(food: FoodItem) {
+    if (picking === food.id) return
+    setPicking(food.id)
+    const reqId = ++pickReq.current
     setSelected(food)
     setGrams(food.unit_weight_g || food.serving_size_g || 100)
     setPortions([])
+    setLoadingPortions(true)
     try {
       const res = await apiFetch(`/api/foods/${food.id}`)
-      setPortions(res.portions || [])
+      if (reqId === pickReq.current) setPortions(res.portions || [])
     } catch {
-      setPortions([])
+      if (reqId === pickReq.current) setPortions([])
+    } finally {
+      if (reqId === pickReq.current) {
+        setLoadingPortions(false)
+        setPicking(null)
+      }
     }
   }
 
   const preview = selected ? scaleNutrients(selected, grams || 0) : null
+  const quickPortions = selected
+    ? [
+        ...portions.map((p) => ({ label: p.label, weight_g: p.weight_g })),
+        ...(selected.unit_weight_g && !portions.some((p) => p.weight_g === selected.unit_weight_g)
+          ? [{ label: '1 unidade média', weight_g: selected.unit_weight_g }]
+          : []),
+      ].filter((p, i, arr) => arr.findIndex((x) => x.weight_g === p.weight_g) === i).slice(0, 8)
+    : []
 
   return (
     <Modal open={open} onClose={onClose} title={title} subtitle="Valores por 100 g calculados pelo motor NUTRIX a partir de fontes reais." wide>
@@ -100,46 +130,49 @@ export function FoodPickerModal({
         <div className="space-y-4">
           <div className="flex flex-wrap gap-2">
             <button
+              type="button"
               onClick={() => {
                 setTab('local')
                 runSearch('local', q)
               }}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${tab === 'local' ? 'bg-[#d4ff3f]/10 text-[#d4ff3f] border-[#d4ff3f]/30' : 'border-nx-border text-nx-muted hover:text-white'}`}
             >
-              <Database className="w-3.5 h-3.5" /> Base local (TACO/USDA)
+              <Database className="w-3.5 h-3.5" /> Base local (PT-BR)
             </button>
             <button
+              type="button"
               onClick={() => {
                 setTab('off')
                 runSearch('off', q)
               }}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${tab === 'off' ? 'bg-[#d4ff3f]/10 text-[#d4ff3f] border-[#d4ff3f]/30' : 'border-nx-border text-nx-muted hover:text-white'}`}
             >
-              <Globe className="w-3.5 h-3.5" /> Open Food Facts (grátis)
+              <Globe className="w-3.5 h-3.5" /> Open Food Facts (Brasil)
             </button>
             <button
+              type="button"
               onClick={() => {
                 setTab('usda')
                 runSearch('usda', q)
               }}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${tab === 'usda' ? 'bg-[#d4ff3f]/10 text-[#d4ff3f] border-[#d4ff3f]/30' : 'border-nx-border text-nx-muted hover:text-white'}`}
             >
-              <Globe className="w-3.5 h-3.5" /> USDA FoodData Central
+              <Globe className="w-3.5 h-3.5" /> USDA (traduzido)
             </button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5">
             <div className="relative md:col-span-2">
               <Search className="w-4 h-4 text-nx-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ex: frango, aipim, aveia, whey..." className="pl-10" autoFocus />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ex.: peixe, frango, arroz, aveia, whey..." className="pl-10" autoFocus />
             </div>
-            <Select value={category} onChange={(e) => setCategory(e.target.value)}>
+            <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Filtrar por categoria">
               <option value="">Todas as categorias</option>
               {FOOD_CATEGORIES.map((c) => (
                 <option key={c.value} value={c.value}>{c.label}</option>
               ))}
             </Select>
-            <Select value={prepState} onChange={(e) => setPrepState(e.target.value)}>
+            <Select value={prepState} onChange={(e) => setPrepState(e.target.value)} aria-label="Filtrar por preparo">
               <option value="">Qualquer preparo</option>
               <option value="raw">Cru</option>
               <option value="cooked">Cozido</option>
@@ -162,38 +195,46 @@ export function FoodPickerModal({
           ) : items.length === 0 ? (
             <p className="text-sm text-nx-muted text-center py-10">Digite um alimento para pesquisar ou ajuste os filtros.</p>
           ) : (
-            <div className="space-y-2 max-h-[46vh] overflow-y-auto pr-1">
-              {items.map((f) => (
-                <div
-                  key={f.id}
-                  onClick={() => pickFood(f)}
-                  className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-nx-border bg-white/[0.015] hover:bg-white/[0.04] hover:border-[#3a3a40] cursor-pointer transition-all"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium text-white truncate">{f.name}</span>
-                      <PrepBadge state={f.prep_state} />
+            <>
+              <p className="text-[11px] text-nx-dim">{items.length} alimento(s) — toque para escolher e definir a quantidade</p>
+              <div className="space-y-2 max-h-[48dvh] sm:max-h-[46vh] overflow-y-auto pr-1 -mx-1 px-1">
+                {items.map((f) => (
+                  <button
+                    type="button"
+                    key={f.id}
+                    onClick={() => pickFood(f)}
+                    aria-busy={picking === f.id}
+                    className="w-full text-left flex items-center justify-between gap-3 p-3.5 rounded-xl border border-nx-border bg-white/[0.015] hover:bg-white/[0.04] hover:border-[#3a3a40] active:bg-white/[0.08] active:border-[#d4ff3f]/50 cursor-pointer transition-all"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium text-white break-words leading-snug">{f.name}</span>
+                        <PrepBadge state={f.prep_state} />
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-nx-muted">
+                        <Badge>{f.source_code}</Badge>
+                        {f.brand && <span className="text-white/70">{f.brand}</span>}
+                        <span className="font-mono-num">P {formatNum(f.protein_100g, 1)}g · C {formatNum(f.carbs_100g, 1)}g · G {formatNum(f.fat_100g, 1)}g</span>
+                      </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-nx-muted">
-                      <Badge>{f.source_code}</Badge>
-                      {f.brand && <span className="text-white/70">{f.brand}</span>}
-                      <span className="font-mono-num">P {formatNum(f.protein_100g, 1)}g · C {formatNum(f.carbs_100g, 1)}g · G {formatNum(f.fat_100g, 1)}g</span>
+                    <div className="text-right shrink-0 flex items-center gap-2">
+                      <div>
+                        <div className="font-mono-num text-base font-semibold text-[#d4ff3f]">{formatNum(f.calories_100g)}</div>
+                        <div className="text-[10px] text-nx-dim">kcal/100g</div>
+                      </div>
+                      {picking === f.id ? <Loader2 className="w-4 h-4 animate-spin text-[#d4ff3f]" /> : <ChevronRight className="w-4 h-4 text-nx-dim" />}
                     </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="font-mono-num text-base font-semibold text-[#d4ff3f]">{formatNum(f.calories_100g)}</div>
-                    <div className="text-[10px] text-nx-dim">kcal/100g</div>
-                  </div>
-                </div>
-              ))}
-            </div>
+                  </button>
+                ))}
+              </div>
+            </>
           )}
         </div>
       ) : (
-        <div className="space-y-5">
+        <div ref={topRef} className="space-y-5">
           <div className="p-4 rounded-xl bg-white/[0.03] border border-nx-border">
             <div className="flex flex-wrap items-center gap-2 mb-1">
-              <h4 className="font-medium text-white">{selected.name}</h4>
+              <h4 className="font-medium text-white break-words">{selected.name}</h4>
               <PrepBadge state={selected.prep_state} />
               <Badge tone="accent">{selected.source_code}</Badge>
             </div>
@@ -203,23 +244,32 @@ export function FoodPickerModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="nx-label">Quantidade em gramas (g)</label>
-              <Input type="number" min={1} max={5000} value={grams} onChange={(e) => setGrams(Math.max(0, Number(e.target.value)))} autoFocus />
+              <Input type="number" inputMode="decimal" min={1} max={5000} value={grams} onChange={(e) => setGrams(Math.max(0, Number(e.target.value)))} />
             </div>
             <div>
-              <label className="nx-label">Ou selecione uma porção conhecida</label>
-              <Select
-                value=""
-                onChange={(e) => {
-                  const val = Number(e.target.value)
-                  if (val > 0) setGrams(val)
-                }}
-              >
-                <option value="">Escolher porção rápida...</option>
-                {portions.map((p, i) => (
-                  <option key={i} value={p.weight_g}>{p.label} ({p.weight_g} g)</option>
-                ))}
-                {selected.unit_weight_g ? <option value={selected.unit_weight_g}>1 unidade média ({selected.unit_weight_g} g)</option> : null}
-              </Select>
+              <label className="nx-label">Ou toque em uma porção conhecida</label>
+              {loadingPortions ? (
+                <div className="flex gap-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-9 flex-1 rounded-xl" />)}</div>
+              ) : quickPortions.length ? (
+                <div className="flex flex-wrap gap-2">
+                  {quickPortions.map((p) => {
+                    const active = Math.abs(grams - p.weight_g) < 0.01
+                    return (
+                      <button
+                        key={`${p.label}-${p.weight_g}`}
+                        type="button"
+                        onClick={() => setGrams(p.weight_g)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all active:scale-[0.98] ${active ? 'bg-[#d4ff3f] text-[#080808] border-[#d4ff3f] font-semibold' : 'border-nx-border text-nx-muted hover:text-white hover:border-white/20'}`}
+                      >
+                        {active && <Check className="w-3.5 h-3.5" />}
+                        {p.label} <span className="opacity-70">({formatNum(p.weight_g)} g)</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-nx-muted pt-2">Sem porções cadastradas — informe a quantidade em gramas.</p>
+              )}
             </div>
           </div>
 

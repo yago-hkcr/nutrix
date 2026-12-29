@@ -95,6 +95,36 @@ export function compressImageFile(file: File, maxDim = 1280, quality = 0.82): Pr
   })
 }
 
+/** Redimensiona/comprime uma imagem já em data URL (ex.: foto capturada pela câmera nativa do app). */
+export function compressImageDataUrl(dataUrl: string, maxDim = 1280, quality = 0.82): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => {
+      try {
+        let { width, height } = img
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height)
+          width = Math.round(width * ratio)
+          height = Math.round(height * ratio)
+        }
+        const canvas = document.createElement('canvas')
+        canvas.width = width
+        canvas.height = height
+        const ctx = canvas.getContext('2d')
+        if (!ctx) throw new Error('Canvas 2D indisponível')
+        ctx.fillStyle = '#080808'
+        ctx.fillRect(0, 0, width, height)
+        ctx.drawImage(img, 0, 0, width, height)
+        resolve(canvas.toDataURL('image/jpeg', quality))
+      } catch (e) {
+        reject(e)
+      }
+    }
+    img.onerror = () => reject(new Error('Não foi possível processar a imagem capturada.'))
+    img.src = dataUrl
+  })
+}
+
 export function downloadBlob(content: string, filename: string, mime = 'application/json') {
   const blob = new Blob([content], { type: mime })
   const url = URL.createObjectURL(blob)

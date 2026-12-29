@@ -77,6 +77,29 @@ canvas {
   }
 }
 
+/* Modo app nativo (Capacitor): remove comportamentos de navegador (seleção de texto, brilho de toque, overscroll) */
+html.native-app,
+html.native-app body {
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+html.native-app input,
+html.native-app textarea,
+html.native-app select,
+html.native-app [contenteditable='true'],
+html.native-app .selectable {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+html.native-app img {
+  -webkit-user-drag: none;
+  user-drag: none;
+}
+
 /* Safe areas (notch, câmera e barra de gestos).
    - Navegador/PWA: env(safe-area-inset-*)
    - App Android (Capacitor, edge-to-edge): o runtime nativo injeta --safe-area-inset-* no <html>

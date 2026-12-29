@@ -93,7 +93,7 @@ export function levenshtein(a: string, b: string, maxDist = 2): number {
 export function tokenSimilarity(queryToken: string, targetToken: string): number {
   if (!queryToken || !targetToken) return 0
   if (queryToken === targetToken) return 1
-  if (queryToken.length >= 4 && (targetToken.startsWith(queryToken) || queryToken.startsWith(targetToken))) return 0.92
+  if (queryToken.length >= 5 && targetToken.length >= 5 && (targetToken.startsWith(queryToken) || queryToken.startsWith(targetToken))) return 0.92
   const maxD = queryToken.length >= 7 ? 2 : queryToken.length >= 4 ? 1 : 0
   if (maxD === 0) return 0
   const d = levenshtein(queryToken, targetToken, maxD)
@@ -108,6 +108,80 @@ export function detectPrepQuery(query: string): PrepState | null {
   if (/\bassad[oa]\b/.test(nq)) return 'baked'
   if (/\b(cozid[oa]|grelhad[oa])\b/.test(nq)) return 'cooked'
   return null
+}
+
+/**
+ * Consultas genéricas em português → categorias do catálogo.
+ * Ex.: "peixe" devolve tilápia, salmão, sardinha, bacalhau, atum, camarão…
+ */
+const GENERIC_QUERY_CATEGORIES: Record<string, string[]> = {
+  peixe: ['fish', 'seafood'], peixes: ['fish', 'seafood'], pescado: ['fish', 'seafood'], pescados: ['fish', 'seafood'], pescada: ['fish', 'seafood'], marisco: ['seafood'], mariscos: ['seafood'], fruto: ['seafood'], frutos: ['seafood'],
+  carne: ['meats'], carnes: ['meats'], bovina: ['meats'], bovino: ['meats'], bovinas: ['meats'], bovinos: ['meats'], boi: ['meats'], bifes: ['meats'], bife: ['meats'],
+  frango: ['poultry'], frangos: ['poultry'], ave: ['poultry'], aves: ['poultry'], galinha: ['poultry'],
+  fruta: ['fruits'], frutas: ['fruits'],
+  verdura: ['vegetables'], verduras: ['vegetables'], legume: ['vegetables'], legumes: ['vegetables'], vegetal: ['vegetables'], vegetais: ['vegetables'], salada: ['vegetables'], saladas: ['vegetables'], hortalica: ['vegetables'], hortalicas: ['vegetables'],
+  leguminosa: ['legumes'], leguminosas: ['legumes'], grao: ['legumes'], graos: ['legumes'],
+  laticinio: ['dairy'], laticinios: ['dairy'], derivado: ['dairy'], derivados: ['dairy'],
+  ovo: ['eggs'], ovos: ['eggs'],
+  castanha: ['nuts'], castanhas: ['nuts'], noz: ['nuts'], nozes: ['nuts'], oleaginosa: ['nuts'], oleaginosas: ['nuts'],
+  semente: ['seeds'], sementes: ['seeds'],
+  suplemento: ['supplements'], suplementos: ['supplements'],
+  bebida: ['beverages'], bebidas: ['beverages'],
+  refeicao: ['ready_meals'], refeicoes: ['ready_meals'], prato: ['ready_meals'], pratos: ['ready_meals'], marmita: ['ready_meals'], marmitas: ['ready_meals'],
+  oleo: ['oils_fats'], oleos: ['oils_fats'], gordura: ['oils_fats'], gorduras: ['oils_fats'],
+  cereal: ['grains'], cereais: ['grains'], carboidrato: ['grains'], carboidratos: ['grains'], tuberculo: ['grains'], tuberculos: ['grains'],
+}
+
+/**
+ * Consultas genéricas em português → tags do catálogo (industrializados e preparações).
+ * Ex.: "biscoito" devolve Oreo, Trakinas, Passatempo…; "energetico" devolve Red Bull, Monster, TNT…
+ */
+const GENERIC_QUERY_TAGS: Record<string, string[]> = {
+  biscoito: ['biscoito'], biscoitos: ['biscoito'], bolacha: ['biscoito'], bolachas: ['biscoito'],
+  salgadinho: ['salgadinho'], salgadinhos: ['salgadinho'], snack: ['salgadinho'], snacks: ['salgadinho'],
+  refrigerante: ['refrigerante'], refrigerantes: ['refrigerante'], refri: ['refrigerante'],
+  energetico: ['energetico'], energeticos: ['energetico'], energizante: ['energetico'], energizantes: ['energetico'],
+  suco: ['suco'], sucos: ['suco'],
+  isotonico: ['isotonico'], isotonicos: ['isotonico'], repositor: ['isotonico'],
+  cerveja: ['alcoolica'], cervejas: ['alcoolica'], alcool: ['alcoolica'], alcoolica: ['alcoolica'], alcoolicas: ['alcoolica'], alcoolicos: ['alcoolica'], vodka: ['alcoolica'], whisky: ['alcoolica'], vinho: ['alcoolica'], vinhos: ['alcoolica'], cachaca: ['alcoolica'],
+  sorvete: ['sorvete'], sorvetes: ['sorvete'], picole: ['sorvete'], picoles: ['sorvete'],
+  pizza: ['pizza'], pizzas: ['pizza'],
+  lanche: ['lanche', 'fast_food', 'salgado'], lanches: ['lanche', 'fast_food', 'salgado'], fastfood: ['fast_food'], hamburguer: ['fast_food'], hamburgueres: ['fast_food'], sanduiche: ['fast_food'], sanduiches: ['fast_food'], salgado: ['salgado', 'lanche'], salgados: ['salgado', 'lanche'],
+  molho: ['molho'], molhos: ['molho'], condimento: ['condimento'], condimentos: ['condimento'],
+  embutido: ['embutido'], embutidos: ['embutido'], frios: ['embutido'],
+  pao: ['pao'], paes: ['pao'], padaria: ['padaria'],
+  bolo: ['bolo'], bolos: ['bolo'],
+  iogurte: ['iogurte'], iogurtes: ['iogurte'],
+  whey: ['whey'],
+  congelado: ['congelado'], congelados: ['congelado'],
+  achocolatado: ['achocolatado'], achocolatados: ['achocolatado'],
+  cafe: ['cafe'],
+  tapioca: ['tapioca'],
+  acai: ['acai'],
+  doce: ['doce', 'chocolate', 'sorvete', 'bala'], doces: ['doce', 'chocolate', 'sorvete', 'bala'],
+  chocolate: ['chocolate'], chocolates: ['chocolate'],
+  bala: ['bala'], balas: ['bala'],
+  bolo_confeitaria: ['bolo'],
+  industrializado: ['industrializado'], industrializados: ['industrializado'], processado: ['industrializado'], processados: ['industrializado'], ultraprocessado: ['industrializado'], ultraprocessados: ['industrializado'],
+  agua: ['hidratacao'], hidratacao: ['hidratacao'],
+  suino: ['suino'], suina: ['suino'], suinos: ['suino'], porco: ['suino'],
+  figado: ['figado'],
+}
+
+const GENERIC_STOP = new Set(['de', 'da', 'do', 'das', 'dos', 'com', 'e', 'em', 'sem', 'para', 'ao', 'a', 'o', 'no', 'na', 'tipo', 'sabor', 'the', 'and'])
+
+function genericQueryScore(nq: string, food: Partial<FoodItem>): number {
+  const tokens = nq.split(' ').filter((t) => t.length >= 3 && !GENERIC_STOP.has(t))
+  if (!tokens.length) return 0
+  const cat = String(food.category || '')
+  const tags = Array.isArray(food.tags) ? food.tags.map((t) => String(t).toLowerCase()) : []
+  for (const tk of tokens) {
+    const cats = GENERIC_QUERY_CATEGORIES[tk]
+    if (cats && cats.includes(cat)) return 70
+    const tagList = GENERIC_QUERY_TAGS[tk]
+    if (tagList && tagList.some((tg) => tags.includes(tg))) return 70
+  }
+  return 0
 }
 
 /**
@@ -149,6 +223,9 @@ export function scoreFoodMatch(query: string, food: Pick<FoodItem, 'name' | 'int
       else if (pt !== 'cru' && origNq.includes(pt) && !normalizedName.includes(pt) && (pt === 'grelhad' || pt === 'assad')) score -= 6
     }
 
+    // Consulta de uma palavra: nome que contém o termo como palavra exata ganha prioridade (ex.: 'ovo' > 'Ovomaltine')
+    if (!nq.includes(' ') && normalizedName.split(' ').includes(nq) && score > 0) score += 8
+
     // Bônus por nome internacional ou marca
     if (food.international_name && normalizeText(food.international_name).includes(q)) score = Math.max(score, 70)
     if (food.brand && normalizeText(food.brand).includes(q)) score = Math.max(score, 65)
@@ -171,6 +248,19 @@ export function scoreFoodMatch(query: string, food: Pick<FoodItem, 'name' | 'int
 
     best = Math.max(best, score)
   }
+
+  // Consulta genérica em português ("peixe", "carne", "fruta", "verdura", "doce", "biscoito"...):
+  // casa por categoria ou tag do alimento para devolver opções mesmo quando o nome específico não traz o termo.
+  const generic = genericQueryScore(nq, food)
+  if (generic > 0) {
+    let g = generic
+    const fp = String(food.prep_state || '')
+    if (targetPrep) {
+      const prepEquiv: Record<string, string[]> = { raw: ['raw'], cooked: ['cooked', 'prepared'], baked: ['baked', 'cooked'], fried: ['fried'] }
+      g += (prepEquiv[targetPrep] ?? []).includes(fp) ? 14 : -22
+    }
+    best = Math.max(best, g)
+  }
   return best
 }
 
@@ -184,7 +274,7 @@ export function searchLocalFoods(query: string, items: FoodItem[], limit = 30): 
   }
   return items
     .map((food) => ({ food, score: scoreFoodMatch(nq, food) }))
-    .filter((x) => x.score >= 30)
+    .filter((x) => x.score >= 42)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((x) => x.food)

@@ -264,7 +264,7 @@ export default function LandingPage() {
 
               <div className="mt-10 grid grid-cols-3 gap-3 max-w-md mx-auto lg:mx-0">
                 {[
-                  { v: '300+', l: 'alimentos no catálogo' },
+                  { v: '250+', l: 'alimentos no catálogo' },
                   { v: '6', l: 'fontes de dados oficiais' },
                   { v: 'R$ 0', l: 'de custo em APIs' },
                 ].map((s) => (
@@ -711,7 +711,7 @@ export default function LandingPage() {
         </section>
 
         {/* ================= APP PARA CELULAR ================= */}
-        <section id="app" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20 sm:pb-28">
+        <section id="app" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-20 sm:pb-28 overflow-hidden">
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.05fr] gap-8 lg:gap-12 items-center">
             <div className="min-w-0 text-center lg:text-left">
               <span className="nx-eyebrow justify-center lg:justify-start">App para celular</span>
@@ -781,7 +781,7 @@ export default function LandingPage() {
                         { icon: ScanLine, t: 'Scanner IA', s: 'Foto → macros' },
                         { icon: Utensils, t: 'Diário', s: 'Refeições do dia' },
                         { icon: ChefHat, t: 'Plano', s: 'Semana pronta' },
-                        { icon: Database, t: 'Alimentos', s: '300+ itens' },
+                        { icon: Database, t: 'Alimentos', s: '250+ itens' },
                       ].map((a) => (
                         <div key={a.t} className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
                           <a.icon className="w-4 h-4 text-[#d6ff3f]" />

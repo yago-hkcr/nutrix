@@ -192,7 +192,7 @@ export async function searchOffFoods(query: string, options?: { pageSize?: numbe
   if (q.length < 2) return { items: [], count: 0, fromCache: false }
   const pageSize = Math.min(Math.max(options?.pageSize ?? 20, 1), 40)
   const page = Math.min(Math.max(options?.page ?? 1, 1), 20)
-  const cacheKey = `off:search:v2:${normalizeText(q)}:${page}:${pageSize}`
+  const cacheKey = `off:search:v3:${normalizeText(q)}:${page}:${pageSize}`
   const cached = await getCached<{ ids: number[]; count: number }>(cacheKey)
   if (cached) {
     const items = (await Promise.all(cached.ids.map((id) => findFoodById(id, 0)))).filter(Boolean) as FoodItem[]
@@ -200,7 +200,9 @@ export async function searchOffFoods(query: string, options?: { pageSize?: numbe
   }
 
   const started = Date.now()
-  const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=${pageSize}&page=${page}&fields=${OFF_FIELDS}`
+  // Busca textual oficial da OFF filtrada para o mercado brasileiro (countries=Brazil&lc=pt):
+  // prioriza produtos vendidos no Brasil, com nomes e rótulos em português.
+  const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=${pageSize}&page=${page}&countries=Brazil&lc=pt&fields=${OFF_FIELDS}`
   try {
     const res = await fetchWithRetry(url, {
       headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
@@ -219,7 +221,7 @@ export async function searchOffFoods(query: string, options?: { pageSize?: numbe
       if (!payload) continue
       if (payload.calories_100g === null) continue // evita poluir busca com produtos sem calorias declaradas
       const { id } = await upsertFoodRecord(payload)
-      ids.push(id)
+      if (!ids.includes(id)) ids.push(id)
     }
     await logSync({ source: 'OFF', operation: 'search', query: q, status: 'ok', itemsSynced: ids.length, durationMs: Date.now() - started })
     await setCache(cacheKey, { ids, count: json.count || ids.length }, 12 * 3600)

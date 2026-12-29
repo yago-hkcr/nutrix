@@ -22,7 +22,9 @@ const config: CapacitorConfig = {
   },
   plugins: {
     SplashScreen: {
-      launchShowDuration: 1200,
+      // Mantém o splash nativo durante o cold start do servidor; o app chama SplashScreen.hide() ao montar
+      // e o auto-hide em 30s é apenas uma proteção caso a página não carregue.
+      launchShowDuration: 30000,
       launchAutoHide: true,
       backgroundColor: '#060809',
       androidSplashResourceName: 'splash',

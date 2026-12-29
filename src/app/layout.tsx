@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import { ToastProvider } from '@/components/ui'
 import { PwaRegister } from '@/components/pwa-register'
+import { NativeBootstrap } from '@/components/native-bootstrap'
 
 export const metadata: Metadata = {
   title: 'NUTRIX — Your body. Your performance.',
@@ -60,6 +61,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ToastProvider>
           {children}
           <PwaRegister />
+          <NativeBootstrap />
         </ToastProvider>
       </body>
     </html>

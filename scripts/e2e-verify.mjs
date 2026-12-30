@@ -155,7 +155,7 @@ async function main() {
   const mealA = await admin.req('POST', '/api/diary', { entryDate: TODAY, mealType: 'lunch', items: [{ foodId: arroz.id, quantityG: 150 }, { foodId: frango.id, quantityG: 120 }] })
   assert(mealA.status === 201 && mealA.data.day.meals.length >= 1, 'Registro de refeição no diário persiste e retorna itens')
   // Esperado: arroz 150g = 192 kcal, frango 120g = 190.8 kcal -> total 382.8 kcal
-  const expectedCal = Math.round(((128 * 1.5) + (159 * 1.2)) * 10) / 10
+  const expectedCal = Math.round(((Number(arroz.calories_100g) * 1.5) + (Number(frango.calories_100g) * 1.2)) * 10) / 10
   assert(Math.abs(mealA.data.day.totals.calories - expectedCal) < 1, `Cálculo de calorias server-side exato (${mealA.data.day.totals.calories} vs esperado ~${expectedCal})`)
   const diaryId = mealA.data.id
 
@@ -170,7 +170,7 @@ async function main() {
 
   // B updates own grams
   const editGrams = await admin.req('PUT', `/api/diary/items/${firstItem.id}`, { quantityG: 200 })
-  assert(editGrams.status === 200 && editGrams.data.item.calories === Math.round(128 * 2), 'Edição de gramas recalcula calorias no servidor')
+  assert(editGrams.status === 200 && editGrams.data.item.calories === Math.round(Number(arroz.calories_100g) * 2), 'Edição de gramas recalcula calorias no servidor')
 
   // 6. Planner generation, substitutions, shopping, apply to diary
   const planRes = await admin.req('POST', '/api/planner/generate', { scope: 'weekly', objective: 'hypertrophy', budgetLevel: 'low' })

@@ -325,6 +325,64 @@ async function main() {
     failed('Fluxo de perfil concluído sem exceção', String(e.message || e).split('\n')[0])
   }
 
+  // ============ F) CALCULADORA NUTRICIONAL — cadastrar produto (rótulo) e receita ============
+  console.log('\n--- Calculadora nutricional: produto e receita ---')
+  try {
+    await page.goto(`${BASE}/cadastrar`, { waitUntil: 'domcontentloaded' })
+    await settle(page, 1200)
+
+    // Produto: por porção de 30 g → 90 kcal, P6, C9, G3 → 300 kcal/100 g
+    const prodName = `Barra QA ${Date.now() % 100000}`
+    await page.getByPlaceholder(/Barra de proteína sabor chocolate/i).fill(prodName)
+    await page.getByRole('radio', { name: /Por porção/i }).click()
+    await page.waitForTimeout(Math.round(250 * SLOW))
+    await page.getByLabel('Tamanho da porção em gramas').fill('30')
+    await page.getByLabel('Valor energético em kcal').fill('90')
+    await page.getByLabel('Proteínas em gramas').fill('6')
+    await page.getByLabel('Carboidratos em gramas').fill('9')
+    await page.getByLabel('Gorduras totais em gramas').fill('3')
+    await page.waitForTimeout(Math.round(400 * SLOW))
+    const calcText = await page.locator('main').innerText()
+    if (/300\s*kcal/.test(calcText) && /Confere/i.test(calcText)) pass('Calculadora converte rótulo por porção (30 g) para 100 g (300 kcal) e confere com os macros')
+    else failed('Calculadora converte rótulo por porção para 100 g', calcText.slice(0, 200))
+    await shot('calculadora-produto')
+    await page.getByRole('button', { name: /Salvar produto/i }).click()
+    await page.waitForFunction(() => /Produto cadastrado/i.test(document.body.innerText), null, { timeout: 20000 * SLOW }).catch(() => {})
+    await page.waitForTimeout(Math.round(500 * SLOW))
+    const savedText = await page.locator('main').innerText()
+    if (savedText.includes('Produto cadastrado') && savedText.includes(prodName)) pass('Produto salvo pela calculadora aparece com a tabela nutricional')
+    else failed('Produto salvo pela calculadora', savedText.slice(0, 200))
+
+    // Receita: adiciona ingrediente (arroz) e confere tabela por porção
+    await page.getByRole('tab', { name: /Receita/i }).click()
+    await page.waitForTimeout(Math.round(500 * SLOW))
+    const recName = `Marmita QA ${Date.now() % 100000}`
+    await page.getByPlaceholder(/Bolo de aveia proteico/i).fill(recName)
+    await page.getByRole('button', { name: /Adicionar ingrediente/i }).click()
+    const ingPicker = page.locator('[role="dialog"][aria-label="Escolher ingrediente da receita"]')
+    await ingPicker.waitFor({ state: 'visible', timeout: 6000 * SLOW })
+    await ingPicker.locator('input').first().fill('arroz branco cozido')
+    await page.waitForTimeout(Math.round(1200 * SLOW))
+    await ingPicker.locator('button[aria-busy]').first().click()
+    await ingPicker.getByText(/Quantidade \(por gramas/i).waitFor({ state: 'visible', timeout: 8000 * SLOW })
+    await page.waitForTimeout(Math.round(600 * SLOW))
+    await ingPicker.getByRole('button', { name: /Adicionar ingrediente/i }).click()
+    await ingPicker.waitFor({ state: 'detached', timeout: 5000 * SLOW }).catch(() => {})
+    await page.waitForTimeout(Math.round(700 * SLOW))
+    const recipeCalc = await page.locator('main').innerText()
+    if (/Tabela calculadora da receita/i.test(recipeCalc) && /Por porção/i.test(recipeCalc) && /Total da receita/i.test(recipeCalc)) pass('Receita mostra total, por 100 g e por porção ao vivo')
+    else failed('Receita mostra tabela ao vivo', recipeCalc.slice(0, 200))
+    await shot('calculadora-receita')
+    await page.getByRole('button', { name: /Salvar receita/i }).click()
+    await page.waitForFunction(() => /Receita cadastrada/i.test(document.body.innerText), null, { timeout: 20000 * SLOW }).catch(() => {})
+    await page.waitForTimeout(Math.round(500 * SLOW))
+    if ((await page.locator('main').innerText()).includes('Receita cadastrada')) pass('Receita salva pela calculadora aparece com sucesso')
+    else failed('Receita salva pela calculadora')
+  } catch (e) {
+    failed('Fluxo da calculadora concluído sem exceção', String(e.message || e).split('\n')[0])
+    await shot('calculadora-erro').catch(() => {})
+  }
+
   if (pageErrors.length === 0) pass('Nenhum erro JavaScript durante os fluxos')
   else failed('Nenhum erro JavaScript durante os fluxos', pageErrors.slice(0, 3).join(' ; '))
 

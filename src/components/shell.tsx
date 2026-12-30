@@ -7,6 +7,7 @@ import {
   Activity,
   Apple,
   BookOpen,
+  Calculator,
   ChefHat,
   Droplets,
   LayoutDashboard,
@@ -46,6 +47,7 @@ const NAV_ITEMS = [
   { href: '/plano', label: 'Plano alimentar', icon: ChefHat },
   { href: '/scanner', label: 'Scanner IA', icon: ScanLine },
   { href: '/alimentos', label: 'Alimentos', icon: Apple },
+  { href: '/cadastrar', label: 'Cadastrar alimento', icon: Calculator },
   { href: '/assistente', label: 'Assistente IA', icon: MessageSquare },
   { href: '/evolucao', label: 'Evolução & Treinos', icon: Activity },
 ]
@@ -64,6 +66,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/plano': 'Plano alimentar',
   '/scanner': 'Scanner IA',
   '/alimentos': 'Alimentos',
+  '/cadastrar': 'Calculadora nutricional',
   '/assistente': 'Assistente IA',
   '/evolucao': 'Evolução & Treinos',
   '/perfil': 'Perfil & Configurações',

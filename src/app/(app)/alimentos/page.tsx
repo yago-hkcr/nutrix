@@ -215,7 +215,7 @@ export default function FoodsPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => router.push('/scanner?tab=barcode')}><Barcode className="w-4 h-4" /> Código de barras</Button>
-          <Button variant="primary" onClick={() => { setCreateOpen(true); setDuplicatesFound([]) }}><Plus className="w-4 h-4" /> Cadastrar alimento</Button>
+          <Button variant="primary" onClick={() => router.push('/cadastrar')}><Plus className="w-4 h-4" /> Cadastrar produto ou receita</Button>
         </div>
       </div>
 

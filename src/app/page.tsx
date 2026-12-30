@@ -264,7 +264,7 @@ export default function LandingPage() {
 
               <div className="mt-10 grid grid-cols-3 gap-3 max-w-md mx-auto lg:mx-0">
                 {[
-                  { v: '320+', l: 'alimentos no catálogo' },
+                  { v: '690+', l: 'alimentos no catálogo' },
                   { v: '6', l: 'fontes de dados oficiais' },
                   { v: 'R$ 0', l: 'de custo em APIs' },
                 ].map((s) => (
@@ -781,7 +781,7 @@ export default function LandingPage() {
                         { icon: ScanLine, t: 'Scanner IA', s: 'Foto → macros' },
                         { icon: Utensils, t: 'Diário', s: 'Refeições do dia' },
                         { icon: ChefHat, t: 'Plano', s: 'Semana pronta' },
-                        { icon: Database, t: 'Alimentos', s: '320+ itens' },
+                        { icon: Database, t: 'Alimentos', s: '690+ itens' },
                       ].map((a) => (
                         <div key={a.t} className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
                           <a.icon className="w-4 h-4 text-[#d6ff3f]" />

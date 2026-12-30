@@ -930,7 +930,7 @@ function ScannerInner() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2">
-                  <PortionQuantity food={barcodeResult.food} portions={barcodePortions} grams={barcodeGrams} onGramsChange={setBarcodeGrams} label="Quantidade consumida (por gramas ou porções)" showChips={false} />
+                  <PortionQuantity food={barcodeResult.food} portions={barcodePortions} grams={barcodeGrams} onGramsChange={setBarcodeGrams} label="Quantidade consumida (por gramas ou porções)" />
                 </div>
                 <div>
                   <label className="nx-label">Refeição</label>

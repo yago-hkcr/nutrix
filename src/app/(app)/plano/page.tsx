@@ -792,10 +792,12 @@ function PlannerInner() {
             <label className="nx-label">Ingredientes</label>
             <div className="space-y-2 mb-2">
               {recipeIngredients.map((ing, idx) => (
-                <div key={idx} className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-white/[0.03] border border-nx-border text-xs">
-                  <span className="text-white flex-1 truncate">{ing.food.name}</span>
+                <div key={idx} className="p-2.5 rounded-lg bg-white/[0.03] border border-nx-border text-xs space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-white flex-1 truncate">{ing.food.name}</span>
+                    <button onClick={() => setRecipeIngredients((prev) => prev.filter((_, i) => i !== idx))} className="text-nx-dim hover:text-[#f25555]" aria-label={`Remover ${ing.food.name}`}><X className="w-4 h-4" /></button>
+                  </div>
                   <PortionQuantity compact food={ing.food} portions={ing.portions || []} grams={ing.grams} onGramsChange={(v) => setRecipeIngredients((prev) => prev.map((x, i) => (i === idx ? { ...x, grams: v } : x)))} />
-                  <button onClick={() => setRecipeIngredients((prev) => prev.filter((_, i) => i !== idx))} className="text-nx-dim hover:text-[#f25555]"><X className="w-4 h-4" /></button>
                 </div>
               ))}
             </div>

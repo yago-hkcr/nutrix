@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react'
 import { Check } from 'lucide-react'
-import { NumberField, Select, Skeleton, cn } from './ui'
+import { NumberField, Skeleton, cn } from './ui'
 import { buildPortionOptions, pluralizeUnit, type PortionFoodLike } from '@/lib/nutrition/portions'
 
 function fmtNum(n: number, digits = 1): string {
@@ -10,6 +10,12 @@ function fmtNum(n: number, digits = 1): string {
   const f = 10 ** digits
   const rounded = Math.round(n * f) / f
   return rounded.toLocaleString('pt-BR', { maximumFractionDigits: digits })
+}
+
+/** Formata gramas por unidade sem casas decimais desnecessárias (25 → "25"; 7,5 → "7,5"). */
+function fmtGrams(g: number): string {
+  const rounded = Math.round(g * 100) / 100
+  return fmtNum(rounded, Number.isInteger(rounded) ? 0 : Math.round(rounded * 10) === rounded * 10 ? 1 : 2)
 }
 
 export interface PortionSelection {
@@ -21,9 +27,10 @@ export interface PortionSelection {
 /**
  * Campo de quantidade reutilizável em todo o app: permite informar o alimento
  * POR GRAMAS ou POR PORÇÕES CASEIRAS (colher, fatia, unidade, copo, dose...).
- * Ex.: "1 colher de sopa = 25 g" → escolha "colher de sopa" e digite 2 → 50 g.
- * As porções vêm do banco (food_portions) e, quando não existem, são deduzidas do rótulo
- * de porção ou de medidas típicas do alimento.
+ * Ex.: "1 colher de sopa = 25 g" → toque em "Colher de sopa (25 g)" e digite 2 → 50 g.
+ * A escolha da unidade é feita por chips (sem menu suspenso nativo), no mesmo estilo
+ * dos demais seletores do app. As porções vêm do banco (food_portions) e, quando não
+ * existem, são deduzidas do rótulo de porção ou de medidas típicas do alimento.
  */
 export function PortionQuantity({
   food,
@@ -33,7 +40,6 @@ export function PortionQuantity({
   compact = false,
   loading = false,
   label = 'Quantidade',
-  showChips = true,
   onSelectionChange,
   className,
 }: {
@@ -44,7 +50,6 @@ export function PortionQuantity({
   compact?: boolean
   loading?: boolean
   label?: string
-  showChips?: boolean
   onSelectionChange?: (sel: PortionSelection | null) => void
   className?: string
 }) {
@@ -73,6 +78,7 @@ export function PortionQuantity({
   }, [active?.key, grams])
 
   function selectUnit(key: string) {
+    if (key === unitKey) return
     setUnitKey(key)
     if (key === 'g') return
     const opt = options.find((o) => o.key === key)
@@ -80,123 +86,125 @@ export function PortionQuantity({
   }
 
   const first = options[0]
+  const chipBase = 'inline-flex items-center gap-1 rounded-xl border font-medium transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d6ff3f]/50'
+  const chipSize = compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'
+  const chipOn = 'bg-[#d4ff3f] text-[#080808] border-[#d4ff3f] font-semibold shadow-[0_6px_18px_-8px_rgba(214,255,63,0.55)]'
+  const chipOff = 'border-nx-border text-nx-muted hover:text-white hover:border-white/20 bg-white/[0.02]'
+
+  const chips = (
+    <div role="radiogroup" aria-label="Unidade de medida (gramas ou porção)" className="flex flex-wrap items-center gap-1.5">
+      <button
+        type="button"
+        role="radio"
+        aria-checked={unitKey === 'g'}
+        onClick={() => selectUnit('g')}
+        className={cn(chipBase, chipSize, unitKey === 'g' ? chipOn : chipOff)}
+      >
+        {unitKey === 'g' && <Check className="w-3.5 h-3.5" />}
+        Gramas <span className="opacity-70">(g)</span>
+      </button>
+      {loading
+        ? [1, 2, 3].map((i) => <Skeleton key={i} className={compact ? 'h-6 w-24 rounded-xl' : 'h-8 w-32 rounded-xl'} />)
+        : options.map((o) => {
+            const isActive = unitKey === o.key
+            return (
+              <button
+                key={o.key}
+                type="button"
+                role="radio"
+                aria-checked={isActive}
+                onClick={() => selectUnit(o.key)}
+                title={`1 ${o.unitLabel.toLowerCase()} = ${fmtGrams(o.gramsPerUnit)} g`}
+                className={cn(chipBase, chipSize, isActive ? chipOn : chipOff)}
+              >
+                {isActive && <Check className="w-3.5 h-3.5" />}
+                {o.unitLabel} <span className="opacity-70">({fmtGrams(o.gramsPerUnit)} g)</span>
+              </button>
+            )
+          })}
+    </div>
+  )
 
   if (compact) {
     return (
-      <div className={cn('flex items-center gap-1.5 min-w-0', className)}>
-        <Select
-          value={unitKey}
-          onChange={(e) => selectUnit(e.target.value)}
-          aria-label="Unidade de medida (gramas ou porção)"
-          className="w-[6.5rem] sm:w-36 px-2 py-1.5 pr-6 text-[11px] font-mono-num shrink-0"
-        >
-          <option value="g">Gramas (g)</option>
-          {options.map((o) => (
-            <option key={o.key} value={o.key}>
-              {o.unitLabel}
-            </option>
-          ))}
-        </Select>
-        {active ? (
-          <NumberField
-            min={0.1}
-            max={500}
-            value={qty}
-            onValueChange={(q) => onGramsChange(Math.round(q * active.gramsPerUnit * 10) / 10)}
-            aria-label={`Quantidade em ${active.unitLabel}`}
-            className="w-16 py-1.5 text-xs font-mono-num"
-          />
-        ) : (
-          <NumberField
-            min={1}
-            max={5000}
-            value={grams}
-            onValueChange={onGramsChange}
-            aria-label="Quantidade em gramas"
-            className="w-16 py-1.5 text-xs font-mono-num"
-          />
-        )}
-        <span className="text-[11px] text-nx-muted shrink-0 whitespace-nowrap" title={active ? `1 ${active.unitLabel.toLowerCase()} = ${fmtNum(active.gramsPerUnit, 2)} g` : undefined}>
-          {active ? `= ${fmtNum(grams, 1)} g` : 'g'}
-        </span>
+      <div className={cn('flex flex-wrap items-center gap-1.5 min-w-0 w-full', className)}>
+        {chips}
+        <div className="flex items-center gap-1.5">
+          {active ? (
+            <NumberField
+              key={unitKey}
+              min={0.1}
+              max={500}
+              value={qty}
+              onValueChange={(q) => onGramsChange(Math.round(q * active.gramsPerUnit * 10) / 10)}
+              aria-label={`Quantidade em ${active.unitLabel}`}
+              className="w-16 py-1.5 text-xs font-mono-num"
+            />
+          ) : (
+            <NumberField
+              key={unitKey}
+              min={1}
+              max={5000}
+              value={grams}
+              onValueChange={onGramsChange}
+              aria-label="Quantidade em gramas"
+              className="w-16 py-1.5 text-xs font-mono-num"
+            />
+          )}
+          <span className="text-xs text-nx-muted whitespace-nowrap">
+            {active ? (
+              <>
+                {pluralizeUnit(active.unitLabel).toLowerCase()} = <span className="text-[#d4ff3f] font-mono-num font-semibold">{fmtNum(grams, 1)} g</span>
+              </>
+            ) : (
+              'g'
+            )}
+          </span>
+        </div>
       </div>
     )
   }
 
   return (
-    <div className={cn('space-y-3', className)}>
-      <div className="space-y-2">
-        <label className="nx-label">{label}</label>
-        <Select
-          value={unitKey}
-          onChange={(e) => selectUnit(e.target.value)}
-          aria-label="Unidade de medida (gramas ou porção)"
-          className="w-full"
-        >
-          <option value="g">Gramas (g)</option>
-          {options.map((o) => (
-            <option key={o.key} value={o.key}>
-              {o.unitLabel} ({fmtNum(o.gramsPerUnit, 2)} g cada)
-            </option>
-          ))}
-        </Select>
-        <div className="flex items-center gap-2">
+    <div className={cn('space-y-2.5', className)}>
+      <label className="nx-label">{label}</label>
+      {chips}
+      <div className="flex items-center gap-2">
+        {active ? (
           <NumberField
             key={unitKey}
-            min={active ? 0.1 : 1}
-            max={active ? 500 : 5000}
-            value={active ? qty : grams}
-            onValueChange={(v) => (active ? onGramsChange(Math.round(v * active.gramsPerUnit * 10) / 10) : onGramsChange(v))}
-            aria-label={active ? `Quantidade em ${active.unitLabel}` : 'Quantidade em gramas'}
+            min={0.1}
+            max={500}
+            value={qty}
+            onValueChange={(q) => onGramsChange(Math.round(q * active.gramsPerUnit * 10) / 10)}
+            aria-label={`Quantidade em ${active.unitLabel}`}
             className="w-28 shrink-0 font-mono-num"
           />
-          <span className="text-xs text-nx-muted min-w-0 flex-1 truncate" title={active ? pluralizeUnit(active.unitLabel) : 'gramas'}>
-            {active ? pluralizeUnit(active.unitLabel) : 'gramas'}
-          </span>
-          {active && (
-            <span className="text-sm font-mono-num font-semibold text-[#d4ff3f] shrink-0">= {fmtNum(grams, 1)} g</span>
-          )}
-        </div>
-        {active ? (
-          <p className="text-[11px] text-nx-muted leading-relaxed">
-            1 {active.unitLabel.toLowerCase()} = <span className="text-white font-mono-num">{fmtNum(active.gramsPerUnit, 2)} g</span> · Total: <span className="text-[#d4ff3f] font-mono-num font-semibold">{fmtNum(grams, 1)} g</span>
-          </p>
-        ) : first ? (
-          <p className="text-[11px] text-nx-muted leading-relaxed">
-            Equivale a ~<span className="text-white font-mono-num">{fmtNum(grams / first.gramsPerUnit, 1)}</span> {pluralizeUnit(first.unitLabel).toLowerCase()} ({fmtNum(first.gramsPerUnit, 2)} g cada)
-          </p>
-        ) : null}
+        ) : (
+          <NumberField
+            key={unitKey}
+            min={1}
+            max={5000}
+            value={grams}
+            onValueChange={onGramsChange}
+            aria-label="Quantidade em gramas"
+            className="w-28 shrink-0 font-mono-num"
+          />
+        )}
+        <span className="text-xs text-nx-muted min-w-0 flex-1 truncate" title={active ? pluralizeUnit(active.unitLabel) : 'gramas'}>
+          {active ? pluralizeUnit(active.unitLabel) : 'gramas'}
+        </span>
+        {active && <span className="text-sm font-mono-num font-semibold text-[#d4ff3f] shrink-0">= {fmtNum(grams, 1)} g</span>}
       </div>
-
-      {showChips && (
-        <div>
-          <div className="text-[11px] text-nx-muted mb-1.5">Ou toque em uma porção conhecida (1 unidade):</div>
-          {loading ? (
-            <div className="flex gap-2">
-              {[1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-9 flex-1 rounded-xl" />
-              ))}
-            </div>
-          ) : options.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {options.map((o) => {
-                const isActive = unitKey === o.key
-                return (
-                  <button
-                    key={o.key}
-                    type="button"
-                    onClick={() => selectUnit(o.key)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all active:scale-[0.98] ${isActive ? 'bg-[#d4ff3f] text-[#080808] border-[#d4ff3f] font-semibold' : 'border-nx-border text-nx-muted hover:text-white hover:border-white/20'}`}
-                  >
-                    {isActive && <Check className="w-3.5 h-3.5" />}
-                    {o.unitLabel} <span className="opacity-70">({fmtNum(o.gramsPerUnit, 2)} g)</span>
-                  </button>
-                )
-              })}
-            </div>
-          ) : null}
-        </div>
-      )}
+      {active ? (
+        <p className="text-[11px] text-nx-muted leading-relaxed">
+          1 {active.unitLabel.toLowerCase()} = <span className="text-white font-mono-num">{fmtGrams(active.gramsPerUnit)} g</span> · Total: <span className="text-[#d4ff3f] font-mono-num font-semibold">{fmtNum(grams, 1)} g</span>
+        </p>
+      ) : first ? (
+        <p className="text-[11px] text-nx-muted leading-relaxed">
+          Equivale a ~<span className="text-white font-mono-num">{fmtNum(grams / first.gramsPerUnit, 1)}</span> {pluralizeUnit(first.unitLabel).toLowerCase()} ({fmtGrams(first.gramsPerUnit)} g cada)
+        </p>
+      ) : null}
     </div>
   )
 }

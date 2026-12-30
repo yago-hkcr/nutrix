@@ -118,20 +118,22 @@ async function main() {
     if (/Calorias/i.test(scaleText) && /Proteína/i.test(scaleText) && /Gordura/i.test(scaleText) && /kcal/i.test(scaleText)) pass('Balança nutricional recalculada em tempo real ao digitar as gramas')
     else failed('Balança nutricional recalculada em tempo real', scaleText.slice(0, 160))
 
-    // Porções caseiras: adicionar por colher/fatia/unidade além de gramas
-    const unitSelect = picker.locator('select[aria-label="Unidade de medida (gramas ou porção)"]')
-    await unitSelect.locator('option').nth(1).waitFor({ state: 'attached', timeout: 15000 * SLOW }).catch(() => {})
-    const optCount = await unitSelect.locator('option').count()
-    if (optCount > 1) {
-      const optVal = await unitSelect.locator('option').nth(1).getAttribute('value')
-      const optText = (await unitSelect.locator('option').nth(1).innerText()).trim()
-      const gpuMatch = optText.match(/\(([\d.,]+) g cada\)/)
+    // Porções caseiras: adicionar por colher/fatia/unidade além de gramas (chips, sem menu suspenso nativo)
+    const unitGroup = picker.locator('[role="radiogroup"][aria-label="Unidade de medida (gramas ou porção)"]')
+    await unitGroup.waitFor({ state: 'visible', timeout: 8000 * SLOW })
+    const portionChips = unitGroup.getByRole('radio').filter({ hasNotText: /^Gramas/ })
+    await portionChips.first().waitFor({ state: 'visible', timeout: 15000 * SLOW }).catch(() => {})
+    const chipCount = await portionChips.count()
+    if (chipCount > 0) {
+      const chip = portionChips.first()
+      const chipText = (await chip.innerText()).replace(/\s+/g, ' ').trim()
+      const gpuMatch = chipText.match(/\(([\d.,]+) g\)/)
       const gpu = gpuMatch ? Number(gpuMatch[1].replace(/\./g, '').replace(',', '.')) : 0
-      await unitSelect.selectOption(optVal)
+      await chip.click()
       await page.waitForTimeout(Math.round(450 * SLOW))
       const portionText = await picker.innerText()
       const qtyVal = await picker.locator('input[inputmode="decimal"]').first().inputValue()
-      if (qtyVal === '1' && gpu > 0 && /Total:/i.test(portionText)) pass(`Porção caseira selecionada (${optText}) → quantidade em unidades e total em gramas`)
+      if (qtyVal === '1' && gpu > 0 && /Total:/i.test(portionText)) pass(`Porção caseira selecionada (${chipText}) → quantidade em unidades e total em gramas`)
       else failed('Porção caseira no seletor', `qty=${qtyVal} gpu=${gpu} texto=${portionText.slice(0, 140)}`)
       await picker.locator('input[inputmode="decimal"]').first().fill('2')
       await page.waitForTimeout(Math.round(450 * SLOW))
@@ -140,13 +142,13 @@ async function main() {
       const expectedRe = expected2.replace(',', '[.,]')
       if (new RegExp('Total:\\s*' + expectedRe + '\\s*g').test(after2)) pass(`2 porções = ${expected2} g recalculados ao vivo (balança acompanha a porção)`)
       else failed('2 porções recalculam o total em gramas', `esperado ${expected2} g — ${after2.slice(0, 200)}`)
-      // volta para gramas e mantém o fluxo em 150 g
-      await unitSelect.selectOption('g')
+      // volta para gramas pelos chips e mantém o fluxo em 150 g
+      await unitGroup.getByRole('radio', { name: /^Gramas/ }).click()
       await page.waitForTimeout(Math.round(300 * SLOW))
       await picker.locator('input[inputmode="decimal"]').first().fill('150')
       await page.waitForTimeout(Math.round(300 * SLOW))
     } else {
-      failed('Seletor de unidade com porções caseiras disponível', 'sem opções de porção para o alimento testado')
+      failed('Chips de porções caseiras disponíveis', 'sem opções de porção para o alimento testado')
     }
     await picker.getByRole('button', { name: /Adicionar à refeição/i }).click()
     await picker.waitFor({ state: 'detached', timeout: 5000 * SLOW })

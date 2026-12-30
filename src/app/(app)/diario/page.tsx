@@ -14,7 +14,8 @@ import {
   X,
 } from 'lucide-react'
 import { useSession } from '@/components/shell'
-import { Badge, Button, Card, EmptyState, Input, Modal, NumberField, PageSkeleton, ProgressBar, Select, Textarea, useToast, PrepBadge } from '@/components/ui'
+import { Badge, Button, Card, EmptyState, Input, Modal, PageSkeleton, ProgressBar, Select, Textarea, useToast, PrepBadge } from '@/components/ui'
+import { PortionQuantity } from '@/components/portion-quantity'
 import { FoodPickerModal, type SelectedFoodPortion } from '@/components/food-picker'
 import { CaloriesWeekChart } from '@/components/charts'
 import { apiFetch, formatDateBR, formatNum, shiftDateStr, todayLocalStr } from '@/lib/client/api'
@@ -46,6 +47,9 @@ export default function DiaryPage() {
   // Edição de gramas inline
   const [editingItemId, setEditingItemId] = useState<number | null>(null)
   const [editingGrams, setEditingGrams] = useState<number>(0)
+  const [editFood, setEditFood] = useState<any | null>(null)
+  const [editPortions, setEditPortions] = useState<{ label: string; weight_g: number }[]>([])
+  const [editPortionsLoading, setEditPortionsLoading] = useState(false)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<{ kind: 'meal' | 'item'; id: number; label: string } | null>(null)
   const [photoPreview, setPhotoPreview] = useState<string | null>(null)
@@ -101,6 +105,24 @@ export default function DiaryPage() {
       toast(err.message, 'error')
     } finally {
       setBusyId(null)
+    }
+  }
+
+  // Abre a edição inline já carregando as porções do alimento (colher, fatia, unidade...) para editar por g ou por porção
+  async function beginEditItem(it: any) {
+    setEditingItemId(it.id)
+    setEditingGrams(Number(it.quantity_g))
+    setEditPortions([])
+    setEditFood({ id: it.food_id ?? undefined, name: it.food_name })
+    if (it.food_id) {
+      setEditPortionsLoading(true)
+      try {
+        const res = await apiFetch(`/api/foods/${it.food_id}?fields=portions`)
+        if (res?.food) setEditFood(res.food)
+        if (Array.isArray(res?.portions)) setEditPortions(res.portions)
+      } catch {} finally {
+        setEditPortionsLoading(false)
+      }
     }
   }
 
@@ -291,52 +313,56 @@ export default function DiaryPage() {
 
               <div className="divide-y divide-[#19191c]">
                 {meal.items.map((it: any) => (
-                  <div key={it.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm text-white font-medium">{it.food_name}</span>
-                        {it.prep_state && <PrepBadge state={it.prep_state} />}
-                        {it.source_label && <span className="text-[11px] text-nx-dim">{it.source_label}</span>}
-                      </div>
-                      <p className="text-xs text-nx-muted mt-1 font-mono-num">
-                        {editingItemId === it.id && it.quantity_g > 0 ? (
-                          <>
-                            <span className="text-[#d4ff3f] font-semibold">{formatNum((it.calories / it.quantity_g) * editingGrams, 0)} kcal</span>
-                            {' '}· P {formatNum((it.protein_g / it.quantity_g) * editingGrams, 1)}g · C {formatNum((it.carbs_g / it.quantity_g) * editingGrams, 1)}g · G {formatNum((it.fat_g / it.quantity_g) * editingGrams, 1)}g
-                            {it.fiber_g != null ? ` · Fib ${formatNum((it.fiber_g / it.quantity_g) * editingGrams, 1)}g` : ''}
-                            <span className="text-[#d4ff3f]/80"> (novo total)</span>
-                          </>
-                        ) : (
-                          <>
-                            {formatNum(it.calories, 0)} kcal · P {formatNum(it.protein_g, 1)}g · C {formatNum(it.carbs_g, 1)}g · G {formatNum(it.fat_g, 1)}g
-                            {it.fiber_g != null ? ` · Fib ${formatNum(it.fiber_g, 1)}g` : ''}
-                          </>
-                        )}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {editingItemId === it.id ? (
-                        <div className="flex items-center gap-1.5">
-                          <NumberField min={1} max={5000} value={editingGrams} onValueChange={setEditingGrams} aria-label="Nova quantidade em gramas" className="w-24 py-1.5 text-xs font-mono-num" />
-                          <Button size="sm" variant="primary" loading={busyId === it.id} onClick={() => saveEditItem(it)}>OK</Button>
-                          <button onClick={() => setEditingItemId(null)} className="p-1.5 text-nx-muted hover:text-white"><X className="w-4 h-4" /></button>
+                  <div key={it.id} className="py-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0 flex-1 basis-[180px]">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm text-white font-medium">{it.food_name}</span>
+                          {it.prep_state && <PrepBadge state={it.prep_state} />}
+                          {it.source_label && <span className="text-[11px] text-nx-dim">{it.source_label}</span>}
                         </div>
-                      ) : (
+                        <p className="text-xs text-nx-muted mt-1 font-mono-num">
+                          {editingItemId === it.id && it.quantity_g > 0 ? (
+                            <>
+                              <span className="text-[#d4ff3f] font-semibold">{formatNum((it.calories / it.quantity_g) * editingGrams, 0)} kcal</span>
+                              {' '}· P {formatNum((it.protein_g / it.quantity_g) * editingGrams, 1)}g · C {formatNum((it.carbs_g / it.quantity_g) * editingGrams, 1)}g · G {formatNum((it.fat_g / it.quantity_g) * editingGrams, 1)}g
+                              {it.fiber_g != null ? ` · Fib ${formatNum((it.fiber_g / it.quantity_g) * editingGrams, 1)}g` : ''}
+                              <span className="text-[#d4ff3f]/80"> (novo total)</span>
+                            </>
+                          ) : (
+                            <>
+                              {formatNum(it.calories, 0)} kcal · P {formatNum(it.protein_g, 1)}g · C {formatNum(it.carbs_g, 1)}g · G {formatNum(it.fat_g, 1)}g
+                              {it.fiber_g != null ? ` · Fib ${formatNum(it.fiber_g, 1)}g` : ''}
+                            </>
+                          )}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {editingItemId !== it.id && (
+                          <button
+                            onClick={() => beginEditItem(it)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-xs font-mono-num text-white border border-nx-border transition-colors"
+                          >
+                            {formatNum(it.quantity_g, 0)} g <Edit3 className="w-3 h-3 text-nx-muted" />
+                          </button>
+                        )}
                         <button
-                          onClick={() => { setEditingItemId(it.id); setEditingGrams(Number(it.quantity_g)) }}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-xs font-mono-num text-white border border-nx-border transition-colors"
+                          onClick={() => setDeleteConfirm({ kind: 'item', id: it.id, label: it.food_name })}
+                          className="p-1.5 text-nx-dim hover:text-[#f25555] transition-colors"
+                          title="Remover item"
                         >
-                          {formatNum(it.quantity_g, 0)} g <Edit3 className="w-3 h-3 text-nx-muted" />
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
-                      )}
-                      <button
-                        onClick={() => setDeleteConfirm({ kind: 'item', id: it.id, label: it.food_name })}
-                        className="p-1.5 text-nx-dim hover:text-[#f25555] transition-colors"
-                        title="Remover item"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      </div>
                     </div>
+
+                    {editingItemId === it.id && (
+                      <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-white/[0.03] border border-nx-border">
+                        <PortionQuantity compact food={editFood} portions={editPortions} grams={editingGrams} onGramsChange={setEditingGrams} loading={editPortionsLoading} />
+                        <Button size="sm" variant="primary" loading={busyId === it.id} onClick={() => saveEditItem(it)}>OK</Button>
+                        <button onClick={() => setEditingItemId(null)} className="p-1.5 text-nx-muted hover:text-white" aria-label="Cancelar edição"><X className="w-4 h-4" /></button>
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

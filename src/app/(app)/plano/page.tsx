@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { useSession } from '@/components/shell'
 import { Badge, Button, Card, EmptyState, Input, Modal, NumberField, PageSkeleton, PrepBadge, ProgressBar, Select, TabBar, Textarea, WarningBanner, useToast } from '@/components/ui'
+import { PortionQuantity } from '@/components/portion-quantity'
 import { FoodPickerModal } from '@/components/food-picker'
 import { apiFetch, downloadBlob, formatNum, todayLocalStr } from '@/lib/client/api'
 import { MEAL_TYPES, OBJECTIVES, type FoodItem, type MealType, type Objective } from '@/lib/nutrition/types'
@@ -56,6 +57,9 @@ function PlannerInner() {
   // Edição item inline
   const [editItemId, setEditItemId] = useState<number | null>(null)
   const [editGrams, setEditGrams] = useState(100)
+  const [editFood, setEditFood] = useState<any | null>(null)
+  const [editPortions, setEditPortions] = useState<{ label: string; weight_g: number }[]>([])
+  const [editPortionsLoading, setEditPortionsLoading] = useState(false)
 
   // Aplicar plano no diário
   const [applyModal, setApplyModal] = useState(false)
@@ -71,7 +75,7 @@ function PlannerInner() {
   const [recipeName, setRecipeName] = useState('')
   const [recipeServings, setRecipeServings] = useState(2)
   const [recipeInstructions, setRecipeInstructions] = useState('')
-  const [recipeIngredients, setRecipeIngredients] = useState<{ food: FoodItem; grams: number }[]>([])
+  const [recipeIngredients, setRecipeIngredients] = useState<{ food: FoodItem; grams: number; portions?: { label: string; weight_g: number }[] }[]>([])
   const [recipePickerOpen, setRecipePickerOpen] = useState(false)
   const [savingRecipe, setSavingRecipe] = useState(false)
   const [logRecipeTarget, setLogRecipeTarget] = useState<any>(null)
@@ -89,6 +93,24 @@ function PlannerInner() {
     { calories: 0, protein: 0, carbs: 0, fat: 0 },
   )
   const recipeServingsSafe = Math.max(1, recipeServings || 1)
+
+  // Edição inline do item do plano: carrega as porções do alimento para permitir editar por g ou por colher/fatia/unidade
+  async function beginEditPlanItem(it: any) {
+    setEditItemId(it.id)
+    setEditGrams(Number(it.quantity_g))
+    setEditPortions([])
+    setEditFood({ id: it.food_id ?? undefined, name: it.food_name })
+    if (it.food_id) {
+      setEditPortionsLoading(true)
+      try {
+        const res = await apiFetch(`/api/foods/${it.food_id}?fields=portions`)
+        if (res?.food) setEditFood(res.food)
+        if (Array.isArray(res?.portions)) setEditPortions(res.portions)
+      } catch {} finally {
+        setEditPortionsLoading(false)
+      }
+    }
+  }
 
   const loadPlans = useCallback(async (preferredId?: number) => {
     try {
@@ -488,55 +510,60 @@ function PlannerInner() {
                         </div>
                         <div className="space-y-2">
                           {group.items.map((it: any) => (
-                            <div key={it.id} className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-white/[0.02] border border-nx-border hover:border-[#2e2e34] transition-colors">
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-sm font-medium text-white">{it.food_name}</span>
-                                  {it.prep_state && <PrepBadge state={it.prep_state} />}
-                                </div>
-                                <p className="text-xs text-nx-muted mt-1 font-mono-num">
-                                  {editItemId === it.id && it.quantity_g > 0 ? (
-                                    <>
-                                      <span className="text-[#d4ff3f] font-semibold">{formatNum((it.calories / it.quantity_g) * editGrams, 0)} kcal</span>
-                                      {' '}· P {formatNum((it.protein_g / it.quantity_g) * editGrams, 1)}g · C {formatNum((it.carbs_g / it.quantity_g) * editGrams, 1)}g · G {formatNum((it.fat_g / it.quantity_g) * editGrams, 1)}g · Fib {formatNum((it.fiber_g / it.quantity_g) * editGrams, 1)}g
-                                      <span className="text-[#d4ff3f]/80"> (novo total)</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      {formatNum(it.calories, 0)} kcal · P {formatNum(it.protein_g, 1)}g · C {formatNum(it.carbs_g, 1)}g · G {formatNum(it.fat_g, 1)}g · Fib {formatNum(it.fiber_g, 1)}g
-                                    </>
-                                  )}
-                                </p>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                {editItemId === it.id ? (
-                                  <div className="flex items-center gap-1">
-                                    <NumberField min={1} max={5000} value={editGrams} onValueChange={setEditGrams} aria-label="Nova quantidade em gramas" className="w-20 py-1.5 text-xs font-mono-num" />
-                                    <Button size="sm" variant="primary" onClick={() => updateItemInPlan(it.id, undefined, editGrams)}>OK</Button>
+                            <div key={it.id} className="p-3 rounded-xl bg-white/[0.02] border border-nx-border hover:border-[#2e2e34] transition-colors space-y-2.5">
+                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div className="min-w-0 flex-1 basis-[180px]">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-sm font-medium text-white">{it.food_name}</span>
+                                    {it.prep_state && <PrepBadge state={it.prep_state} />}
                                   </div>
-                                ) : (
+                                  <p className="text-xs text-nx-muted mt-1 font-mono-num">
+                                    {editItemId === it.id && it.quantity_g > 0 ? (
+                                      <>
+                                        <span className="text-[#d4ff3f] font-semibold">{formatNum((it.calories / it.quantity_g) * editGrams, 0)} kcal</span>
+                                        {' '}· P {formatNum((it.protein_g / it.quantity_g) * editGrams, 1)}g · C {formatNum((it.carbs_g / it.quantity_g) * editGrams, 1)}g · G {formatNum((it.fat_g / it.quantity_g) * editGrams, 1)}g · Fib {formatNum((it.fiber_g / it.quantity_g) * editGrams, 1)}g
+                                        <span className="text-[#d4ff3f]/80"> (novo total)</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        {formatNum(it.calories, 0)} kcal · P {formatNum(it.protein_g, 1)}g · C {formatNum(it.carbs_g, 1)}g · G {formatNum(it.fat_g, 1)}g · Fib {formatNum(it.fiber_g, 1)}g
+                                      </>
+                                    )}
+                                  </p>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                  {editItemId !== it.id && (
+                                    <button
+                                      onClick={() => beginEditPlanItem(it)}
+                                      className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-nx-border text-xs font-mono-num text-white flex items-center gap-1.5"
+                                    >
+                                      {formatNum(it.quantity_g)} g <Pencil className="w-3 h-3 text-nx-dim" />
+                                    </button>
+                                  )}
+                                  <Button size="sm" variant="outline" onClick={() => openSubstitutions(it)}>
+                                    <ArrowLeftRight className="w-3.5 h-3.5" /> Substituir
+                                  </Button>
                                   <button
-                                    onClick={() => { setEditItemId(it.id); setEditGrams(it.quantity_g) }}
-                                    className="px-2.5 py-1.5 rounded-lg bg-white/[0.04] border border-nx-border text-xs font-mono-num text-white flex items-center gap-1.5"
+                                    onClick={async () => {
+                                      const res = await apiFetch(`/api/planner/${planData.plan.id}`, { method: 'PUT', body: JSON.stringify({ action: 'delete_item', itemId: it.id }) })
+                                      setPlanData(res)
+                                      toast('Item removido e totais recalculados.', 'info')
+                                    }}
+                                    className="p-1.5 text-nx-dim hover:text-[#f25555]"
+                                    title="Remover do plano"
                                   >
-                                    {formatNum(it.quantity_g)} g <Pencil className="w-3 h-3 text-nx-dim" />
+                                    <Trash2 className="w-3.5 h-3.5" />
                                   </button>
-                                )}
-                                <Button size="sm" variant="outline" onClick={() => openSubstitutions(it)}>
-                                  <ArrowLeftRight className="w-3.5 h-3.5" /> Substituir
-                                </Button>
-                                <button
-                                  onClick={async () => {
-                                    const res = await apiFetch(`/api/planner/${planData.plan.id}`, { method: 'PUT', body: JSON.stringify({ action: 'delete_item', itemId: it.id }) })
-                                    setPlanData(res)
-                                    toast('Item removido e totais recalculados.', 'info')
-                                  }}
-                                  className="p-1.5 text-nx-dim hover:text-[#f25555]"
-                                  title="Remover do plano"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                                </div>
                               </div>
+
+                              {editItemId === it.id && (
+                                <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-white/[0.03] border border-nx-border">
+                                  <PortionQuantity compact food={editFood} portions={editPortions} grams={editGrams} onGramsChange={setEditGrams} loading={editPortionsLoading} />
+                                  <Button size="sm" variant="primary" onClick={() => updateItemInPlan(it.id, undefined, editGrams)}>OK</Button>
+                                  <button onClick={() => setEditItemId(null)} className="p-1.5 text-nx-muted hover:text-white" aria-label="Cancelar edição"><X className="w-4 h-4" /></button>
+                                </div>
+                              )}
                             </div>
                           ))}
                         </div>
@@ -767,7 +794,7 @@ function PlannerInner() {
               {recipeIngredients.map((ing, idx) => (
                 <div key={idx} className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-white/[0.03] border border-nx-border text-xs">
                   <span className="text-white flex-1 truncate">{ing.food.name}</span>
-                  <NumberField min={1} max={5000} value={ing.grams} onValueChange={(v) => setRecipeIngredients((prev) => prev.map((x, i) => (i === idx ? { ...x, grams: v } : x)))} aria-label={`Quantidade de ${ing.food.name} em gramas`} className="w-20 py-1 text-xs font-mono-num" />
+                  <PortionQuantity compact food={ing.food} portions={ing.portions || []} grams={ing.grams} onGramsChange={(v) => setRecipeIngredients((prev) => prev.map((x, i) => (i === idx ? { ...x, grams: v } : x)))} />
                   <button onClick={() => setRecipeIngredients((prev) => prev.filter((_, i) => i !== idx))} className="text-nx-dim hover:text-[#f25555]"><X className="w-4 h-4" /></button>
                 </div>
               ))}
@@ -803,7 +830,7 @@ function PlannerInner() {
       <FoodPickerModal
         open={recipePickerOpen}
         onClose={() => setRecipePickerOpen(false)}
-        onSelect={(sel) => setRecipeIngredients((prev) => [...prev, { food: sel.food, grams: sel.grams }])}
+        onSelect={(sel) => setRecipeIngredients((prev) => [...prev, { food: sel.food, grams: sel.grams, portions: sel.portions || [] }])}
         title="Escolher ingrediente da base"
         actionLabel="Adicionar ingrediente"
       />

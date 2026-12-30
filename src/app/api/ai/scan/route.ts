@@ -2,7 +2,7 @@ import { guardApi } from '@/lib/server/guard'
 import { handleRouteError, jsonError, jsonOk, rateLimit, readJsonBody } from '@/lib/server/http'
 import { callAi, getAiStatus, getPublicAiStatus, toFriendlyAiError } from '@/lib/integrations/ai'
 import { buildVisionSystemPrompt, buildVisionUserPrompt, isStrongExternalMatch, matchComponentToFoods, sanitizeVisionResponse } from '@/lib/nutrition/scanner-utils'
-import { getAllVisibleFoods, findFoodById } from '@/lib/db/food-repo'
+import { getAllVisibleFoods, findFoodById, getPortionsForFood } from '@/lib/db/food-repo'
 import { searchOffFoods } from '@/lib/integrations/openfoodfacts'
 import { scaleNutrients, sumNutrients } from '@/lib/nutrition/engine'
 import { scoreFoodMatch } from '@/lib/nutrition/food-search'
@@ -123,9 +123,14 @@ export async function POST(req: Request) {
       parsed.warnings.push(`${unmatchedCount} item(ns) não foram associados com segurança à base nutricional. Use o botão "Trocar / buscar" para selecionar o alimento correto — nenhum nutriente é inventado.`)
     }
 
+    // Porções caseiras (colher, fatia, unidade...) de cada alimento identificado, para ajustar o peso por g ou por porção
+    const portionsByComponent = await Promise.all(
+      matched.map((m) => (m.foodId ? getPortionsForFood(m.foodId).catch(() => []) : Promise.resolve([]))),
+    )
+
     return jsonOk({
       dishSummary: parsed.dishSummary,
-      components: matched.map((m) => ({
+      components: matched.map((m, compIdx) => ({
         name: m.name,
         internationalName: m.internationalName,
         estimatedGrams: m.estimatedGrams,
@@ -138,6 +143,7 @@ export async function POST(req: Request) {
         nutrition: m.nutrition,
         sourceLabel: m.sourceLabel,
         requiresManualSelection: m.requiresManualSelection,
+        portions: portionsByComponent[compIdx] || [],
       })),
       warnings: Array.from(new Set(parsed.warnings)),
       overallNotes: parsed.overallNotes,

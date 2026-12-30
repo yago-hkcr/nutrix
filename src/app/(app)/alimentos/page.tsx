@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, Apple, Barcode, Database, Flag, Globe, Plus, Search } from 'lucide-react'
-import { Badge, Button, Card, EmptyState, Input, Modal, NumberField, PrepBadge, Select, Skeleton, Textarea, useToast } from '@/components/ui'
+import { Badge, Button, Card, EmptyState, Input, Modal, PrepBadge, Select, Skeleton, Textarea, useToast } from '@/components/ui'
+import { PortionQuantity } from '@/components/portion-quantity'
 import { apiFetch, formatNum, todayLocalStr } from '@/lib/client/api'
 import { FOOD_CATEGORIES, MEAL_TYPES, type FoodItem } from '@/lib/nutrition/types'
 import { scaleNutrients } from '@/lib/nutrition/engine'
@@ -36,6 +37,7 @@ export default function FoodsPage() {
   const [logFood, setLogFood] = useState<FoodItem | null>(null)
   const [logGrams, setLogGrams] = useState(100)
   const [logPortions, setLogPortions] = useState<any[]>([])
+  const [logPortionsLoading, setLogPortionsLoading] = useState(false)
   const [logMeal, setLogMeal] = useState('lunch')
   const [logDate, setLogDate] = useState(todayLocalStr())
   const [logging, setLogging] = useState(false)
@@ -120,10 +122,13 @@ export default function FoodsPage() {
     setLogFood(food)
     setLogGrams(food.unit_weight_g || food.serving_size_g || 100)
     setLogPortions([])
+    setLogPortionsLoading(true)
     try {
-      const res = await apiFetch(`/api/foods/${food.id}`)
+      const res = await apiFetch(`/api/foods/${food.id}?fields=portions`)
       setLogPortions(res.portions || [])
-    } catch {}
+    } catch {} finally {
+      setLogPortionsLoading(false)
+    }
   }
 
   async function confirmLogFood() {
@@ -421,18 +426,9 @@ export default function FoodsPage() {
       <Modal open={Boolean(logFood)} onClose={() => setLogFood(null)} title={`Registrar: ${logFood?.name}`} subtitle={`Fonte: ${logFood?.source_code} · ${logFood?.prep_state ? 'Preparo: ' + logFood.prep_state : ''}`}>
         {logFood && (
           <div className="space-y-4">
+            <PortionQuantity food={logFood} portions={logPortions} grams={logGrams} onGramsChange={setLogGrams} loading={logPortionsLoading} label="Quantidade (por gramas ou por porções)" />
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="nx-label">Quantidade (g)</label>
-                <NumberField min={1} max={5000} value={logGrams} onValueChange={setLogGrams} />
-              </div>
-              <div>
-                <label className="nx-label">Porção rápida</label>
-                <Select value="" onChange={(e) => e.target.value && setLogGrams(Number(e.target.value))}>
-                  <option value="">Selecionar...</option>
-                  {logPortions.map((p) => <option key={p.id} value={p.weight_g}>{p.label} ({p.weight_g}g)</option>)}
-                </Select>
-              </div>
               <div>
                 <label className="nx-label">Refeição</label>
                 <Select value={logMeal} onChange={(e) => setLogMeal(e.target.value)}>

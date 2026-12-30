@@ -15,10 +15,27 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   if (!Number.isInteger(id) || id <= 0) return jsonError('ID inválido.', 400)
   const food = await findFoodById(id, auth.user.id)
   if (!food) return jsonError('Alimento não encontrado ou não disponível para você.', 404)
+  const portions = await getPortionsForFood(id)
+  // Modo leve (usado pelos seletores de quantidade): devolve só o necessário para montar as porções,
+  // sem calcular substituições — resposta ~4x mais rápida em banco remoto.
+  if (new URL(req.url).searchParams.get('fields') === 'portions') {
+    return jsonOk({
+      food: {
+        id: food.id,
+        name: food.name,
+        category: food.category,
+        unit_weight_g: food.unit_weight_g,
+        serving_size_g: food.serving_size_g,
+        serving_label: food.serving_label,
+        prep_state: food.prep_state,
+      },
+      portions,
+    })
+  }
   const similar = findSubstitutions(food, 100, await getAllVisibleFoods(auth.user.id), {}, 5)
   return jsonOk({
     food,
-    portions: await getPortionsForFood(id),
+    portions,
     nutrients: await getExtraNutrients(id),
     similar: similar.map((s) => ({ food: s.food, grams: s.grams, similarityPct: s.similarityPct, reason: s.reason })),
   })

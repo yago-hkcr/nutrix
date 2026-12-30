@@ -1,8 +1,10 @@
 'use client'
 
 import React, { useEffect, useRef, useState } from 'react'
-import { Search, Plus, Loader2, Globe, Database, AlertCircle, Check, ChevronRight, History, Sparkles } from 'lucide-react'
-import { Button, Input, Select, Modal, Badge, PrepBadge, Skeleton, useToast, NumberField } from './ui'
+import { Search, Plus, Loader2, Globe, Database, AlertCircle, ChevronRight, History, Sparkles } from 'lucide-react'
+import { Button, Input, Select, Modal, Badge, PrepBadge, Skeleton, useToast } from './ui'
+import { PortionQuantity, type PortionSelection } from './portion-quantity'
+import { pluralizeUnit } from '@/lib/nutrition/portions'
 import { apiFetch, formatNum } from '@/lib/client/api'
 import { FOOD_CATEGORIES, type FoodItem } from '@/lib/nutrition/types'
 import { scaleNutrients } from '@/lib/nutrition/engine'
@@ -11,6 +13,14 @@ import { loadLocalRecentFoods, rememberRecentFood, type RecentFoodEntry } from '
 export interface SelectedFoodPortion {
   food: FoodItem
   grams: number
+  /** Porções cadastradas do alimento (reaproveitadas em receitas e edições) */
+  portions?: { label: string; weight_g: number }[]
+  /** Medida caseira escolhida (ex.: 2 colheres de sopa), quando não foi digitado em gramas */
+  portion?: { unitLabel: string; qty: number; gramsPerUnit: number }
+}
+
+function fmtQty(q: number): string {
+  return Number.isInteger(q) ? String(q) : q.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
 }
 
 export function FoodPickerModal({
@@ -40,6 +50,7 @@ export function FoodPickerModal({
   const [loadingPortions, setLoadingPortions] = useState(false)
   const [picking, setPicking] = useState<number | null>(null)
   const [recent, setRecent] = useState<RecentFoodEntry[]>([])
+  const [selection, setSelection] = useState<PortionSelection | null>(null)
   const firstReq = useRef(0)
   const pickReq = useRef(0)
   const topRef = useRef<HTMLDivElement | null>(null)
@@ -120,11 +131,12 @@ export function FoodPickerModal({
     setPicking(food.id)
     const reqId = ++pickReq.current
     setSelected(food)
+    setSelection(null)
     setGrams(gramsOverride && gramsOverride > 0 ? gramsOverride : food.unit_weight_g || food.serving_size_g || 100)
     setPortions([])
     setLoadingPortions(true)
     try {
-      const res = await apiFetch(`/api/foods/${food.id}`)
+      const res = await apiFetch(`/api/foods/${food.id}?fields=portions`)
       if (reqId === pickReq.current) setPortions(res.portions || [])
     } catch {
       if (reqId === pickReq.current) setPortions([])
@@ -138,20 +150,13 @@ export function FoodPickerModal({
 
   function confirmSelection() {
     if (!selected || !grams || grams <= 0) return
-    setRecent(rememberRecentFood(selected, grams))
-    onSelect({ food: selected, grams })
+    const portion = selection ? { unitLabel: selection.unitLabel, qty: selection.qty, gramsPerUnit: selection.gramsPerUnit } : undefined
+    setRecent(rememberRecentFood(selected, grams, portion))
+    onSelect({ food: selected, grams, portions, portion })
     onClose()
   }
 
   const preview = selected ? scaleNutrients(selected, grams || 0) : null
-  const quickPortions = selected
-    ? [
-        ...portions.map((p) => ({ label: p.label, weight_g: p.weight_g })),
-        ...(selected.unit_weight_g && !portions.some((p) => p.weight_g === selected.unit_weight_g)
-          ? [{ label: '1 unidade média', weight_g: selected.unit_weight_g }]
-          : []),
-      ].filter((p, i, arr) => arr.findIndex((x) => x.weight_g === p.weight_g) === i).slice(0, 8)
-    : []
   const showRecent = !q.trim() && !category && !prepState && tab === 'local' && recent.length > 0
   const searching = loading && items.length === 0
 
@@ -258,7 +263,7 @@ export function FoodPickerModal({
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-medium text-white break-words leading-snug">{r.food.name}</div>
                       <div className="text-[11px] text-nx-muted mt-0.5 font-mono-num">
-                        {formatNum(r.grams, 0)} g · {formatNum((r.food.calories_100g || 0) * (r.grams / 100))} kcal
+                        {r.portion ? `${fmtQty(r.portion.qty)} ${pluralizeUnit(r.portion.unitLabel).toLowerCase()} (${formatNum(r.grams, 0)} g)` : `${formatNum(r.grams, 0)} g`} · {formatNum((r.food.calories_100g || 0) * (r.grams / 100))} kcal
                       </div>
                     </div>
                     {picking === r.food.id ? <Loader2 className="w-4 h-4 animate-spin text-[#d4ff3f] shrink-0" /> : <Plus className="w-4 h-4 text-[#d4ff3f] shrink-0" />}
@@ -323,37 +328,15 @@ export function FoodPickerModal({
             <p className="text-xs text-nx-muted">Fonte: {selected.reference_label || selected.source_code}</p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="nx-label">Quantidade em gramas (g)</label>
-              <NumberField inputMode="decimal" min={1} max={5000} value={grams} onValueChange={setGrams} />
-            </div>
-            <div>
-              <label className="nx-label">Ou toque em uma porção conhecida</label>
-              {loadingPortions ? (
-                <div className="flex gap-2">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-9 flex-1 rounded-xl" />)}</div>
-              ) : quickPortions.length ? (
-                <div className="flex flex-wrap gap-2">
-                  {quickPortions.map((p) => {
-                    const active = Math.abs(grams - p.weight_g) < 0.01
-                    return (
-                      <button
-                        key={`${p.label}-${p.weight_g}`}
-                        type="button"
-                        onClick={() => setGrams(p.weight_g)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-all active:scale-[0.98] ${active ? 'bg-[#d4ff3f] text-[#080808] border-[#d4ff3f] font-semibold' : 'border-nx-border text-nx-muted hover:text-white hover:border-white/20'}`}
-                      >
-                        {active && <Check className="w-3.5 h-3.5" />}
-                        {p.label} <span className="opacity-70">({formatNum(p.weight_g)} g)</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              ) : (
-                <p className="text-xs text-nx-muted pt-2">Sem porções cadastradas — informe a quantidade em gramas.</p>
-              )}
-            </div>
-          </div>
+          <PortionQuantity
+            food={selected}
+            portions={portions}
+            grams={grams}
+            onGramsChange={setGrams}
+            loading={loadingPortions}
+            label="Quantidade (por gramas ou por porções)"
+            onSelectionChange={setSelection}
+          />
 
           {preview && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

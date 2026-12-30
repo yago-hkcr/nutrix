@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { Badge, Button, Card, EmptyState, Input, Modal, NumberField, PrepBadge, ProgressBar, Select, TabBar, Textarea, useToast } from '@/components/ui'
 import { FoodPickerModal } from '@/components/food-picker'
+import { PortionQuantity } from '@/components/portion-quantity'
 import { apiFetch, compressImageDataUrl, compressImageFile, formatNum, todayLocalStr } from '@/lib/client/api'
 import { isNativeApp, openNativeAppSettings, pickNativePhotos, requestNativeCameraPermission, takeNativePhoto } from '@/lib/client/native'
 import { MEAL_TYPES, type FoodItem } from '@/lib/nutrition/types'
@@ -41,6 +42,7 @@ type ScanComponent = {
   nutrition: ReturnType<typeof scaleNutrients> | null
   sourceLabel: string | null
   requiresManualSelection: boolean
+  portions?: { label: string; weight_g: number }[]
 }
 
 function ScannerInner() {
@@ -89,6 +91,7 @@ function ScannerInner() {
   const [barcodeLoading, setBarcodeLoading] = useState(false)
   const [barcodeResult, setBarcodeResult] = useState<{ food: FoodItem | null; found: boolean; message?: string } | null>(null)
   const [barcodeGrams, setBarcodeGrams] = useState(100)
+  const [barcodePortions, setBarcodePortions] = useState<{ label: string; weight_g: number }[]>([])
   const barcodeVideoRef = useRef<HTMLVideoElement | null>(null)
   const [barcodeScannerOn, setBarcodeScannerOn] = useState(false)
   const [supportsBarcodeDetector, setSupportsBarcodeDetector] = useState<boolean>(false)
@@ -348,7 +351,7 @@ function ScannerInner() {
     })
   }
 
-  function replaceCompFood(idx: number, food: FoodItem) {
+  function replaceCompFood(idx: number, food: FoodItem, portions?: { label: string; weight_g: number }[]) {
     setScanResult((prev) => {
       if (!prev) return prev
       const comps = prev.components.map((c, i) => {
@@ -361,6 +364,7 @@ function ScannerInner() {
           sourceLabel: food.source_name || food.source_code,
           requiresManualSelection: false,
           prepState: food.prep_state || c.prepState,
+          portions: portions || c.portions || [],
         }
       })
       return { ...prev, components: comps }
@@ -439,6 +443,7 @@ function ScannerInner() {
     try {
       const res = await apiFetch(`/api/foods/barcode/${code}`)
       setBarcodeResult(res)
+      setBarcodePortions(Array.isArray(res.portions) ? res.portions : [])
       if (res.food) setBarcodeGrams(res.food.unit_weight_g || res.food.serving_size_g || 100)
     } catch (err: any) {
       toast(err.message, 'error')
@@ -809,10 +814,9 @@ function ScannerInner() {
                       )}
 
                       <div className="flex flex-wrap items-center justify-between gap-3 mt-3 pt-3 border-t border-white/[0.05]">
-                        <div className="flex items-center gap-2">
-                          <label className="text-xs text-nx-muted">Peso estimado:</label>
-                          <NumberField min={1} max={5000} value={c.estimatedGrams} onValueChange={(v) => updateCompGrams(idx, v)} aria-label={`Peso estimado de ${c.name} em gramas`} className="w-24 py-1.5 text-xs font-mono-num" />
-                          <span className="text-xs text-nx-muted">g</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="text-xs text-nx-muted">Quantidade:</label>
+                          <PortionQuantity compact food={c.matchedFood || { name: c.name }} portions={c.portions || []} grams={c.estimatedGrams} onGramsChange={(v) => updateCompGrams(idx, v)} />
                         </div>
                         {c.nutrition ? (
                           <div className="text-xs font-mono-num text-white">
@@ -925,9 +929,8 @@ function ScannerInner() {
                 <div className="p-2 rounded-lg bg-white/[0.04]"><span className="text-white">{formatNum(barcodeResult.food.fat_100g, 1)}</span><span className="block text-[10px] text-nx-muted font-sans">Gord g</span></div>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="nx-label">Quantidade consumida (g)</label>
-                  <NumberField min={1} max={5000} value={barcodeGrams} onValueChange={setBarcodeGrams} />
+                <div className="col-span-2">
+                  <PortionQuantity food={barcodeResult.food} portions={barcodePortions} grams={barcodeGrams} onGramsChange={setBarcodeGrams} label="Quantidade consumida (por gramas ou porções)" showChips={false} />
                 </div>
                 <div>
                   <label className="nx-label">Refeição</label>
@@ -996,7 +999,7 @@ function ScannerInner() {
         onClose={() => setSwapIndex(null)}
         onSelect={(sel) => {
           if (swapIndex !== null) {
-            replaceCompFood(swapIndex, sel.food)
+            replaceCompFood(swapIndex, sel.food, sel.portions)
             updateCompGrams(swapIndex, sel.grams)
           }
         }}

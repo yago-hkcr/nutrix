@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react'
 import { apiFetch } from '@/lib/client/api'
+import { LocalSyncBadge } from '@/components/local-sync-badge'
 import { PageSkeleton } from './ui'
 import { NutrixLogo, NutrixMark } from './brand'
 import { OBJECTIVES } from '@/lib/nutrition/types'
@@ -111,6 +112,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
+    try {
+      const { getBrowserLocalDb } = await import('@/lib/local-db/browser')
+      const db = await getBrowserLocalDb()
+      await db.setMeta('activeUserId', null)
+    } catch {}
     router.replace('/')
   }, [router])
 
@@ -232,6 +238,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             </div>
             <div className="flex items-center gap-2 sm:gap-2.5">
+              <LocalSyncBadge userId={state.user.id} />
               {state.currentGoal && (
                 <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] text-xs">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#d6ff3f] shadow-[0_0_8px_rgba(214,255,63,0.9)]" />

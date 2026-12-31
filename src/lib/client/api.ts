@@ -12,6 +12,29 @@ export class ApiClientError extends Error {
 }
 
 export async function apiFetch<T = any>(url: string, options: RequestInit = {}): Promise<T> {
+  // Diário e hidratação são atendidos pelo banco local-first (IndexedDB) quando há usuário ativo.
+  if (typeof window !== 'undefined') {
+    try {
+      const [{ getBrowserLocalDb }, { handleLocalFirstRequest, isLocalFirstUrl }] = await Promise.all([
+        import('@/lib/local-db/browser'),
+        import('@/lib/local-db/local-api'),
+      ])
+      if (isLocalFirstUrl(url)) {
+        const db = await getBrowserLocalDb()
+        const local = await handleLocalFirstRequest(url, options, db)
+        if (local) {
+          if (local.status >= 400) {
+            throw new ApiClientError(local.data?.error || `Erro na requisição (HTTP ${local.status})`, local.status, local.data?.code || `HTTP_${local.status}`, local.data)
+          }
+          return local.data as T
+        }
+      }
+    } catch (err) {
+      if (err instanceof ApiClientError) throw err
+      // IndexedDB indisponível (modo privado etc.): segue para a rede normalmente.
+    }
+  }
+
   const headers: Record<string, string> = { ...(options.headers as Record<string, string> || {}) }
   if (options.body && !(options.body instanceof FormData) && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json'
@@ -31,6 +54,16 @@ export async function apiFetch<T = any>(url: string, options: RequestInit = {}):
 
   if (!res.ok) {
     throw new ApiClientError(data?.error || `Erro na requisição (HTTP ${res.status})`, res.status, data?.code || `HTTP_${res.status}`, data)
+  }
+  // Mantém a meta local em sincronia quando o usuário recalcula metas no perfil/onboarding.
+  if (url.startsWith('/api/goals') && data?.current && typeof window !== 'undefined') {
+    void import('@/lib/local-db/browser')
+      .then(({ getBrowserLocalDb }) => getBrowserLocalDb())
+      .then(async (db) => {
+        const uid = await db.getMeta<number>('activeUserId')
+        if (uid) await db.put(`u${uid}_goal`, 'current', data.current, { sync: false })
+      })
+      .catch(() => {})
   }
   return data as T
 }

@@ -419,3 +419,33 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 );
 CREATE INDEX IF NOT EXISTS idx_chat_owner_conv ON chat_messages(owner_id, conversation_id, id);
 `
+
+/**
+ * Camada de sincronização local-first (documentos versionados por usuário).
+ * Aplicada sempre de forma idempotente — inclusive em bancos já existentes.
+ * O cliente guarda o dado principal no aparelho; aqui ficam apenas deltas versionados.
+ */
+export const SYNC_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS sync_records (
+  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  collection TEXT NOT NULL,
+  record_id TEXT NOT NULL,
+  data_json TEXT,
+  version INTEGER NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (owner_id, collection, record_id)
+);
+CREATE INDEX IF NOT EXISTS idx_sync_records_owner_version ON sync_records(owner_id, version);
+
+CREATE TABLE IF NOT EXISTS sync_devices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  device_id TEXT NOT NULL,
+  cursor INTEGER NOT NULL DEFAULT 0,
+  last_seen_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE(owner_id, device_id)
+);
+CREATE INDEX IF NOT EXISTS idx_sync_devices_owner ON sync_devices(owner_id);
+`

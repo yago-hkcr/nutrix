@@ -86,6 +86,7 @@ export function PortionQuantity({
   }
 
   const first = options[0]
+  const estimated = active?.source === 'inferred'
   const chipBase = 'inline-flex items-center gap-1 rounded-xl border font-medium transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d6ff3f]/50'
   const chipSize = compact ? 'px-2.5 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'
   const chipOn = 'bg-[#d4ff3f] text-[#080808] border-[#d4ff3f] font-semibold shadow-[0_6px_18px_-8px_rgba(214,255,63,0.55)]'
@@ -114,11 +115,11 @@ export function PortionQuantity({
                 role="radio"
                 aria-checked={isActive}
                 onClick={() => selectUnit(o.key)}
-                title={`1 ${o.unitLabel.toLowerCase()} = ${fmtGrams(o.gramsPerUnit)} g`}
+                title={`${o.source === 'inferred' ? 'Medida típica estimada' : 'Porção'}: 1 ${o.unitLabel.toLowerCase()} = ${fmtGrams(o.gramsPerUnit)} g`}
                 className={cn(chipBase, chipSize, isActive ? chipOn : chipOff)}
               >
                 {isActive && <Check className="w-3.5 h-3.5" />}
-                {o.unitLabel} <span className="opacity-70">({fmtGrams(o.gramsPerUnit)} g)</span>
+                {o.unitLabel} <span className="opacity-70">({o.source === 'inferred' ? '≈' : ''}{fmtGrams(o.gramsPerUnit)} g)</span>
               </button>
             )
           })}
@@ -198,11 +199,24 @@ export function PortionQuantity({
       </div>
       {active ? (
         <p className="text-[11px] text-nx-muted leading-relaxed">
-          1 {active.unitLabel.toLowerCase()} = <span className="text-white font-mono-num">{fmtGrams(active.gramsPerUnit)} g</span> · Total: <span className="text-[#d4ff3f] font-mono-num font-semibold">{fmtNum(grams, 1)} g</span>
+          {estimated ? (
+            <>
+              <span className="text-[#f5b942] font-medium">Medida típica estimada</span> — 1 {active.unitLabel.toLowerCase()} ={' '}
+              <span className="text-white font-mono-num">≈{fmtGrams(active.gramsPerUnit)} g</span> · Total:{' '}
+              <span className="text-[#d4ff3f] font-mono-num font-semibold">{fmtNum(grams, 1)} g</span>
+            </>
+          ) : (
+            <>
+              1 {active.unitLabel.toLowerCase()} = <span className="text-white font-mono-num">{fmtGrams(active.gramsPerUnit)} g</span> · Total:{' '}
+              <span className="text-[#d4ff3f] font-mono-num font-semibold">{fmtNum(grams, 1)} g</span>
+            </>
+          )}
         </p>
       ) : first ? (
         <p className="text-[11px] text-nx-muted leading-relaxed">
-          Equivale a ~<span className="text-white font-mono-num">{fmtNum(grams / first.gramsPerUnit, 1)}</span> {pluralizeUnit(first.unitLabel).toLowerCase()} ({fmtGrams(first.gramsPerUnit)} g cada)
+          {first.source === 'inferred' ? 'Medida típica estimada: ' : ''}Equivale a ~
+          <span className="text-white font-mono-num">{fmtNum(grams / first.gramsPerUnit, 1)}</span> {pluralizeUnit(first.unitLabel).toLowerCase()} (
+          {fmtGrams(first.gramsPerUnit)} g cada)
         </p>
       ) : null}
     </div>

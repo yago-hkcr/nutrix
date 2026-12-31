@@ -13,7 +13,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { SCHEMA_SQL } from './schema'
+import { SCHEMA_SQL, SYNC_SCHEMA_SQL } from './schema'
 import { TACO_SEED, USDA_SEED, type SeedFood } from './seed-foods'
 import { LABEL_SEED } from './seed-branded'
 import { BR_GENERIC_SEED } from './seed-br-generic'
@@ -221,6 +221,8 @@ async function initializeDatabase(driver: DbDriver): Promise<void> {
   const hasUsers = await driver.get<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'users'`)
   const freshSchema = !hasUsers
   if (freshSchema) await driver.exec(SCHEMA_SQL)
+  // Tabelas de sincronização local-first: idempotentes e aplicadas também em bancos antigos.
+  await driver.exec(SYNC_SCHEMA_SQL)
 
   // Migração idempotente de bancos antigos (coluna barcode em food_items)
   if (!freshSchema) {

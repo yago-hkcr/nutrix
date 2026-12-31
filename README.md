@@ -9,11 +9,11 @@
 
 Esta arquitetura foi projetada para funcionar **integralmente sem custo**:
 
-- **Framework e servidor:** Next.js (open source MIT) — frontend e 39 rotas REST (63 handlers HTTP) de backend na mesma aplicação.
-- **Banco de dados:** SQLite relacional persistente (`data/nutrix.db`) executado nativamente via `node:sqlite` do Node 22 — com 26 tabelas, chaves estrangeiras, transações `BEGIN IMMEDIATE`, índices e `PRAGMA foreign_keys = ON`.
+- **Framework e servidor:** Next.js (open source MIT) — frontend e 42 rotas REST (67 handlers HTTP) de backend na mesma aplicação.
+- **Banco de dados:** SQLite relacional persistente (`data/nutrix.db`) executado nativamente via `node:sqlite` do Node 22 — com 28 tabelas, chaves estrangeiras, transações `BEGIN IMMEDIATE`, índices e `PRAGMA foreign_keys = ON`.
   - *Por que SQLite em vez de Supabase na nuvem?* O pool do ambiente em nuvem integrado do WorkBuddy estava temporariamente esgotado no momento da ativação e criar um projeto Supabase externo exigiria cadastro, chaves e configuração manual. O backend SQL local roda imediatamente, tem custo zero e não exige conta externa. Todas as consultas são isoladas por usuário no servidor (`WHERE owner_id = ?` / `user_id = ?`) com controle de papel `admin`/`user`.
   - **Migração futura opcional para Supabase Free:** incluímos `supabase/schema.sql` com todas as tabelas em sintaxe PostgreSQL e políticas RLS reais (`auth.uid()`), caso você opte por migrar depois.
-- **Alimentos brasileiros:** TACO (seed embutido + importação de CSV oficial), TBCA (importação de planilha oficial CSV), **rótulos de fabricantes** (seed curado com ~165 industrializados e fast food populares no Brasil: energéticos, refrigerantes, salgadinhos, biscoitos, chocolates, sorvetes, pizzas, embutidos, molhos, suplementos e bebidas alcoólicas), Open Food Facts (API aberta gratuita, sem chave) e USDA (com `DEMO_KEY` embutida ou chave gratuita).
+- **Alimentos brasileiros:** TACO (seed embutido + importação de CSV oficial), TBCA (importação de planilha oficial CSV), **rótulos de fabricantes** (seed curado com 238 industrializados e fast food populares no Brasil: energéticos, refrigerantes, salgadinhos, biscoitos, chocolates, sorvetes, pizzas, embutidos, molhos, suplementos e bebidas alcoólicas), Open Food Facts (API aberta gratuita, sem chave) e USDA (com `DEMO_KEY` embutida ou chave gratuita).
 
 ---
 
@@ -33,7 +33,7 @@ npm run build
 npm start
 ```
 
-O banco de dados `data/nutrix.db` é criado e populado automaticamente no primeiro acesso (tabelas, fontes, alimentos TACO e USDA de referência). Nenhum dado fictício de usuário é pré-inserido.
+Sem variáveis do Turso, o banco local `data/nutrix.db` é criado e populado automaticamente no primeiro acesso (tabelas, fontes e catálogo verificado TACO/USDA/rótulos). Em produção, o NUTRIX usa o Turso/libSQL quando `TURSO_DATABASE_URL` e `TURSO_AUTH_TOKEN` estão definidos (seção 8.1). Nenhum dado fictício de usuário é pré-inserido.
 
 ### Primeiro acesso e papel de Administrador
 
@@ -88,7 +88,7 @@ Após editar `.env.local`, **reinicie o servidor** (`Ctrl+C` e `npm run dev` ou 
 
 - **Rótulos de fabricantes (`src/lib/db/seed-branded.ts`, fonte `LABEL`):** catálogo curado com informação nutricional por 100 g/ml transcrita dos rótulos oficiais — energéticos (Red Bull, Monster, TNT, Baly, Fusion, Adrenaline, Burn, Vibe), refrigerantes (Coca-Cola, Pepsi, Guaraná Antarctica, Fanta, Sprite, Schweppes, Dolly…), salgadinhos (Doritos, Ruffles, Cheetos, Fandangos, Pringles, Lay\x27s, Baconzitos…), biscoitos, chocolates, fast food (Big Mac, Whopper, McNuggets, pizzas, coxinha, pastel, pão de queijo), laticínios industrializados, embutidos, molhos, suplementos, cervejas e sorvetes. Itens levam a tag `industrializado`: aparecem na busca, no diário e no scanner, mas ficam **fora do gerador automático de dietas** (o plano usa apenas alimentos naturais).
 
-- **TACO:** 12 alimentos brasileiros clássicos verificados já vêm no seed com `prep_state` exato (ex: arroz branco **cozido** 128 kcal/100g, arroz branco cru 365 kcal/100g USDA). Para importar milhares de linhas adicionais, baixe a tabela em **https://www.nepa.unicamp.br/taco/**, exporte como CSV e use **Painel Admin → APIs & Sincronização → Importar CSV**.
+- **TACO:** 23 alimentos brasileiros verificados já vêm no seed com `prep_state` exato (ex: arroz branco **cozido** 128 kcal/100g, arroz branco cru 365 kcal/100g USDA). Para importar milhares de linhas adicionais, baixe a tabela em **https://www.nepa.unicamp.br/taco/**, exporte como CSV e use **Painel Admin → APIs & Sincronização → Importar CSV**.
 - **TBCA:** **A TBCA não oferece API REST pública oficial gratuita.** Não simulamos essa API nem inventamos valores atribuídos à TBCA. Em vez disso, integramos via **importador real de CSV** das planilhas oficiais baixadas em **https://www.tbca.net.br/**:
   1. Acesse o portal TBCA oficial e baixe a planilha desejada.
   2. Salve/exporte como CSV (separador `,` ou `;`, decimal com vírgula ou ponto).
@@ -110,7 +110,7 @@ Escolha **UMA** das três opções gratuitas abaixo:
    GEMINI_MODEL=gemini-3.5-flash-lite
    ```
    (Há fallback automático para `gemini-flash-lite-latest` e, se o Google aposentar um modelo — HTTP 404 —, o NUTRIX lê o substituto recomendado pela própria API e o adiciona à fila de tentativas.)
-4. Reinicie o servidor. Em `Scanner` e `Assistente IA`, o indicador ficará verde: **"Visão IA conectada: Google Gemini (Free Tier)"**.
+4. Reinicie o servidor. Em `Scanner` e `Assistente IA`, o indicador ficará verde com a mensagem **"Recursos de IA ativos."** — o provedor e o modelo não são expostos na interface.
 
 #### Opção B — Groq Cloud Free Tier (Rápido, modelos Llama 4 Scout + Llama 3.3)
 1. Acesse **https://console.groq.com/keys** e crie uma chave gratuita (sem cartão).
@@ -170,7 +170,7 @@ Independente de IA — possui fórmulas documentadas, validação de entrada, te
 ## 6. Testes Automatizados
 
 ```bash
-# 1. Testes unitários (Vitest) — 59 testes
+# 1. Testes unitários (Vitest) — 93 testes
 npm test
 
 # 2. Checagem estática TypeScript
@@ -178,7 +178,7 @@ npm run typecheck
 
 # 3. Testes ponta a ponta contra o servidor em execução — 47 verificações
 # (com o servidor rodando em localhost:3000 em outro terminal; quando a IA já está
-# configurada, a verificação "503 sem chave" é pulada de propósito e o total exibido é 46)
+# configurada, a verificação "503 sem chave" é pulada de propósito e o total exibido é 46 PASS + 1 SKIP)
 npm run verify:e2e
 
 # 4. Auditoria automatizada de enquadramento mobile — 31 verificações
@@ -190,9 +190,9 @@ npm run verify:mobile
 # (landing → modal de cadastro → bloqueio sem LGPD → onboarding → dashboard → logout → login pelo modal → modal mobile)
 npm run verify:ui
 
-# 6. Regressão funcional no navegador — 18 verificações
+# 6. Regressão funcional no navegador — 28 verificações
 # (diário com seletor de alimento aninhado em camadas corretas, gerar plano, receitas com ingredientes,
-#  lista de compras, peso, água, treino, busca de alimentos com detalhes e salvar perfil)
+#  lista de compras, peso, água, treino, busca de alimentos com detalhes, calculadora nutricional e salvar perfil)
 npm run verify:flows
 
 # 7. Auditoria visual (capturas de tela de todas as páginas em desktop e mobile, com dados reais)
@@ -262,9 +262,29 @@ O NUTRIX tem **dois drivers** na mesma camada de dados (`src/lib/db/driver.ts` +
 4. Defina as duas variáveis:
    - local: no `.env.local` (`TURSO_DATABASE_URL=...` e `TURSO_AUTH_TOKEN=...`)
    - Render: **Environment → Add Environment Variable** com os mesmos nomes (o `render.yaml` já as declara com `sync: false`).
-5. Reinicie/deploy. No primeiro acesso ao banco vazio o NUTRIX cria sozinho as **26 tabelas**, as 6 fontes de dados e sincroniza o **catálogo verificado TACO/USDA/rótulos** em lote (idempotente). O `/api/health` continua respondendo `database: connected`.
+5. Reinicie/deploy. No primeiro acesso ao banco vazio o NUTRIX cria sozinho as **28 tabelas**, as 6 fontes de dados e sincroniza o **catálogo verificado TACO/USDA/rótulos** em lote (idempotente). O `/api/health` continua respondendo `database: connected`.
 
 > **Sem** as variáveis, o app continua funcionando normalmente com o SQLite local — só que na Render os dados continuam efêmeros. Em desenvolvimento local nada precisa mudar.
+
+---
+
+## 8.2 Banco local-first e sincronização (para não depender de um único banco central)
+
+Nenhum banco centralizado é infinito: qualquer plano gratuito tem limite de armazenamento ou de operações. Para reduzir esse risco, o NUTRIX ganhou uma camada **local-first** (`src/lib/local-db/`) e uma API de sincronização (`/api/sync`, `src/lib/server/sync-service.ts`):
+
+| Camada | Onde fica | Papel |
+|---|---|---|
+| Banco local (`LocalFirstDb`) | IndexedDB no navegador/WebView do aparelho; adaptador em memória nos testes | Fonte principal do dado do usuário: escrita e leitura imediatas, inclusive offline |
+| Outbox local | Mesmo banco do aparelho | Fila de alterações pendentes com retry exponencial e agrupamento por registro |
+| Sync Hub (`/api/sync`) | Servidor (SQLite local ou Turso) | Guarda apenas o estado atual versionado de cada documento (`sync_records`), com conflito por `baseVersion` e tombstones (`sync_devices` registra dispositivos) |
+| Snapshot JSON | Exportação do próprio usuário | Backup portátil para restaurar em outro aparelho ou guardar onde quiser |
+
+- **Escrita:** `put(collection, id, data)` e `delete(collection, id)` salvam no aparelho e enfileiram a alteração. `sync()` envia até 100 alterações por lote e depois baixa apenas o que mudou desde o cursor local.
+- **Conflitos:** se outro dispositivo alterou o mesmo registro, o servidor devolve `conflict` com a versão atual; a edição local é preservada e `resolveConflict(..., 'server' | 'local')` decide qual versão vence.
+- **Crescimento:** o servidor não guarda histórico completo de edições, apenas o estado atual de cada documento; o histórico e o volume principal ficam distribuídos nos dispositivos dos usuários. O modelo é adequado para migrar o diário, perfil, plano e fotos para o aparelho e manter o servidor apenas como sincronização/backup opcional.
+- **Integrado no app (diário e hidratação):** `apiFetch` intercepta `/api/diary*` e `/api/water*` e atende pelo IndexedDB quando há usuário ativo; as telas existentes (diário, dashboard, scanner, plano) continuam iguais. Na primeira abertura, `/api/sync/bootstrap` hidrata os dados antigos como registros limpos; ao criar/editar/excluir, o dado é salvo no aparelho, entra na outbox e o badge no topo sincroniza automaticamente (inclusive ao voltar a rede). O Sync Hub espelha as alterações nas tabelas relacionais (`sync-mirror.ts`), então dashboard, IA e APIs antigas continuam enxergando tudo.
+- **Ainda no servidor:** plano alimentar, scanner, assistente IA, evolução corporal/treinos, perfil/metas, admin e catálogo de alimentos continuam usando as rotas relacionais. Fotos ainda usam o fluxo antigo com BLOB no banco central.
+- **Limite honesto:** “quase infinito” significa armazenamento distribuído no dispositivo dos usuários e crescimento central proporcional ao estado ativo, não espaço infinito gratuito em nuvem. Fotos e arquivos grandes devem ficar no aparelho ou em armazenamento de objetos, nunca como BLOB no banco central.
 
 ---
 
@@ -283,9 +303,9 @@ O NUTRIX pode ser instalado no celular de duas formas, ambas gratuitas:
 
 **Catálogo ampliado (a partir da 1.4.0):** `src/lib/db/seed-expanded.ts` adiciona 343 alimentos com dados reais por 100 g (TACO 4ª ed. e USDA FoodData Central) cobrindo as categorias do Catálogo Alimentar de Nutrição Esportiva que ainda faltavam — vegetais (folhas, legumes, cogumelos), frutas (frescas e secas), peixes e frutos do mar, cortes bovinos/suínos/aves, leguminosas e opções veganas (tempeh, edamame, homus, falafel), cereais e farinhas, oleaginosas e sementes, óleos, açúcares e doces, bebidas (sucos, cafés, chás, bebidas vegetais), molhos/temperos e suplementos (caseína, albumina, colágeno, dextrose, creatina etc.). O banco passa a ter **697 alimentos** verificados (sincronizados de forma idempotente a cada boot).
 
-**Calculadora nutricional (`/cadastrar`, a partir da 1.4.0):** página própria no menu (e botão "Cadastrar produto ou receita" em Alimentos) com dois modos: **Produto / rótulo** (informa os valores por 100 g, por porção ou pela embalagem inteira → converte para 100 g/ml, calcula kcal pelos macros 4/4/9 quando ausente, confere a coerência com o rótulo e mostra a tabela ao vivo por 100 g, por porção e % das kcal) e **Receita / ingredientes** (adiciona ingredientes com o seletor — por gramas ou por colher/fatia/unidade — e vê ao vivo o total, por 100 g do peso final e por porção; pode salvar também em Plano → Receitas). Tudo é salvo como alimento personalizado do usuário e já aparece na busca, no diário, no plano e no scanner. Lógica pura testada em `src/lib/nutrition/calculator.ts` + `tests/calculator.test.ts`.
+**Calculadora nutricional (`/cadastrar`, a partir da 1.4.0):** página própria no menu (e botão "Cadastrar produto ou receita" em Alimentos) com dois modos: **Produto / rótulo** (informa os valores por 100 g, por porção ou pela embalagem inteira → converte para 100 g/ml, calcula kcal pelos macros 4/4/9 quando ausente, confere a coerência com o rótulo e mostra a tabela ao vivo por 100 g, por porção e % das kcal) e **Receita / ingredientes** (adiciona ingredientes com o seletor — por gramas ou por colher/fatia/unidade — e vê ao vivo o total, por 100 g do peso final e por porção; pode salvar também em Plano → Receitas). Tudo é salvo como alimento personalizado do usuário e já aparece na busca, no diário, no plano e no scanner. Na opção de salvar também em Plano → Receitas, o alimento personalizado e a receita são gravados na mesma transação no servidor: se uma parte falhar, ambas são revertidas. Lógica pura testada em `src/lib/nutrition/calculator.ts` + `tests/calculator.test.ts`.
 
-**Porções caseiras (a partir da 1.3.1):** todo campo de quantidade usa o componente `PortionQuantity` (`src/components/portion-quantity.tsx`) com o módulo puro `src/lib/nutrition/portions.ts`: é possível informar o alimento por **gramas** ou por **medida caseira** (colher de sopa, colher de chá, fatia, unidade, copo, xícara, escumadeira, dose, punhado…). Rótulos como "1 colher de sopa cheia" (25 g) ou "3 biscoitos (30 g)" são interpretados em unidade + gramas por unidade (25 g e 10 g), então "2 colheres" = 50 g; quando o alimento não tem porções no banco, o app deduz do `serving_label` ou de medidas típicas da categoria. Aplicado no seletor de alimentos, edição inline do diário e do plano, ingredientes de receitas, componentes e código de barras do scanner e registro rápido de alimentos.
+**Porções caseiras (a partir da 1.3.1):** todo campo de quantidade usa o componente `PortionQuantity` (`src/components/portion-quantity.tsx`) com o módulo puro `src/lib/nutrition/portions.ts`: é possível informar o alimento por **gramas** ou por **medida caseira** (colher de sopa, colher de chá, fatia, unidade, copo, xícara, escumadeira, dose, punhado…). Rótulos como "1 colher de sopa cheia" (25 g) ou "3 biscoitos (30 g)" são interpretados em unidade + gramas por unidade (25 g e 10 g), então "2 colheres" = 50 g; quando o alimento não tem porções no banco, o app deduz do `serving_label` ou de medidas típicas da categoria. Medidas típicas inferidas (sem porção no banco nem no rótulo) são exibidas com **≈** e o aviso **"Medida típica estimada"**, para não serem confundidas com dados exatos. Aplicado no seletor de alimentos, edição inline do diário e do plano, ingredientes de receitas, componentes e código de barras do scanner e registro rápido de alimentos.
 
 **Atualização automática (a partir da 1.2.2, silenciosa desde a 1.3.0):** o APK inclui o plugin nativo local `AppUpdater` (`android/app/src/main/java/com/nutrix/app/AppUpdaterPlugin.java`, registrado no `MainActivity`) e, no site, `src/lib/client/updater.ts` + `src/components/app-updater.tsx`. Ao abrir o app (e ao voltar para ele), o NUTRIX consulta `https://api.github.com/repos/yago-hkcr/nutrix/releases/latest` (cache de 3 h), compara a tag com a versão instalada, baixa o `nutrix.apk` para o cache e abre o instalador do Android via FileProvider (`ACTION_VIEW`). A partir da 1.3.0 o app baixa e abre o instalador sozinho, sem botão de "baixar versão nova" no app; o Android exibe apenas a confirmação "Atualizar" — o único toque possível, pois apps fora da Play Store não podem instalar silenciosamente; na primeira vez o sistema também pede para permitir "Instalar apps desconhecidos" para o NUTRIX (permissão `REQUEST_INSTALL_PACKAGES`). O cartão **Perfil → Atualizações do app** mostra a versão instalada, permite verificar na hora e ligar/desligar a atualização automática; o botão "Agora não" adia o aviso por 24 h.
 
@@ -322,11 +342,13 @@ src/
       assistente/            # Chat IA com contexto real e histórico persistido
       evolucao/              # Medidas, curvas, metas/histórico, hidratação e treinos
       perfil/                # Configurações, metodologia e direitos LGPD
+      cadastrar/             # Calculadora nutricional (produto/rótulo e receita/ingredientes)
       admin/                 # Painel protegido: métricas, APIs, CSV, usuários, IA e duplicados
-    api/                     # 39 rotas REST server-side
-  components/                # Design system dark premium (ui.tsx, brand.tsx, charts.tsx, shell.tsx, food-picker.tsx)
+    api/                     # 42 rotas REST server-side
+  components/                # Design system dark premium (ui.tsx, brand.tsx, charts.tsx, shell.tsx, food-picker.tsx, portion-quantity.tsx, local-sync-badge.tsx)
   lib/
-    db/                      # DDL de 26 tabelas, seeds TACO/USDA/rótulos (seed-branded.ts), driver duplo SQLite/Turso e repositório
+    db/                      # DDL de 28 tabelas, seeds TACO/USDA/rótulos (seed-branded.ts), driver duplo SQLite/Turso e repositório
+    local-db/                # Banco local-first (IndexedDB/memória), outbox, conflitos, snapshot, roteador /api/diary e /api/water, hidratação e transporte /api/sync
     auth/                    # scrypt e gerenciamento de sessões
     nutrition/               # Motor matemático puro, planner, substituições, receitas, busca
     integrations/            # Clientes USDA, Open Food Facts, IA (Gemini/Groq/Ollama), CSV

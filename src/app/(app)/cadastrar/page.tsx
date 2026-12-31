@@ -175,25 +175,19 @@ export default function CalculatorPage() {
             { label: `1 porção (${servingG} g)`, weight_g: servingG },
             { label: '100 g', weight_g: 100 },
           ],
+          // O alimento e a receita são gravados na mesma transação no servidor:
+          // se a receita falhar, o alimento personalizado também é revertido.
+          recipe: rAlsoRecipe
+            ? {
+                servings: rSummary.servings,
+                totalWeightG: rSummary.finalWeightG,
+                ingredients: rIngredients.map((i) => ({ foodId: i.food.id, quantityG: i.grams })),
+              }
+            : undefined,
           allowDuplicate: allowDup,
         }),
       })
-      let recipeSaved = false
-      if (rAlsoRecipe && res.food?.id) {
-        try {
-          await apiFetch('/api/recipes', {
-            method: 'POST',
-            body: JSON.stringify({
-              name: rName.trim(),
-              servings: rSummary.servings,
-              ingredients: rIngredients.map((i) => ({ foodId: i.food.id, quantityG: i.grams })),
-            }),
-          })
-          recipeSaved = true
-        } catch {
-          // O alimento personalizado já foi salvo; a receita é um bônus
-        }
-      }
+      const recipeSaved = Boolean(res.recipe)
       setCreatedRecipe(res.food)
       setDupRecipe([])
       toast(

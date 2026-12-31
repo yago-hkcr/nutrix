@@ -1,4 +1,4 @@
-import { queryAll, queryOne, runSql, mapFoodRow, withTransaction, parseJson, jsonStr, params } from './client'
+import { queryAll, queryOne, runSql, mapFoodRow, withTransaction, parseJson, jsonStr, params, type DbExecutor } from './client'
 import { normalizeText } from '../nutrition/food-search'
 import type { FoodItem } from '../nutrition/types'
 
@@ -42,9 +42,11 @@ export async function getSourceId(code: string): Promise<number> {
   return r.id
 }
 
-/** Upsert transacional com detecção de duplicidade por fonte+external_id ou código de barras. */
-export async function upsertFoodRecord(payload: ExternalFoodPayload): Promise<{ id: number; created: boolean; mergedDuplicate: boolean }> {
-  return withTransaction(async (tx) => {
+/**
+ * Versão do upsert que participa de uma transação já aberta. Permite criar o alimento
+ * personalizado e a receita na MESMA transação (tudo é confirmado ou revertido junto).
+ */
+export async function upsertFoodRecordTx(tx: DbExecutor, payload: ExternalFoodPayload): Promise<{ id: number; created: boolean; mergedDuplicate: boolean }> {
     const srcRow = await tx.get<{ id: number }>(`SELECT id FROM food_sources WHERE code = ?`, params([payload.sourceCode]))
     if (!srcRow) throw new Error(`Fonte de dados não cadastrada: ${payload.sourceCode}`)
     const sourceId = Number(srcRow.id)
@@ -143,7 +145,11 @@ export async function upsertFoodRecord(payload: ExternalFoodPayload): Promise<{ 
     }
 
     return { id: foodId, created, mergedDuplicate: false }
-  })
+}
+
+/** Upsert transacional com detecção de duplicidade por fonte+external_id ou código de barras. */
+export async function upsertFoodRecord(payload: ExternalFoodPayload): Promise<{ id: number; created: boolean; mergedDuplicate: boolean }> {
+  return withTransaction((tx) => upsertFoodRecordTx(tx, payload))
 }
 
 export async function findFoodById(id: number, userId: number): Promise<FoodItem | null> {

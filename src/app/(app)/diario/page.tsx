@@ -92,8 +92,9 @@ export default function DiaryPage() {
           foodId: it.food_id,
           recipeId: it.recipe_id,
           quantityG: it.quantity_g,
+          foodSnapshot: it.food_snapshot,
         })),
-        { foodId: sel.food.id, quantityG: sel.grams },
+        { foodId: sel.food.id, quantityG: sel.grams, foodSnapshot: sel.food },
       ]
       await apiFetch(`/api/diary/${meal.id}`, {
         method: 'PUT',
@@ -161,7 +162,7 @@ export default function DiaryPage() {
           mealType: newMealType,
           mealLabel: MEAL_TYPES.find((m) => m.value === newMealType)?.label,
           notes: newMealNotes,
-          items: draftItems.map((d) => ({ foodId: d.food.id, quantityG: d.grams })),
+          items: draftItems.map((d) => ({ foodId: d.food.id, quantityG: d.grams, foodSnapshot: d.food })),
         }),
       })
       toast('Refeição registrada no diário com sucesso!', 'success')

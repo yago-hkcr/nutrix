@@ -65,8 +65,7 @@ export function sessionCookieOptions(req: Request, token: string, expiresAt: Dat
   }
 }
 
-export async function getSessionUser(req: Request): Promise<SessionUser | null> {
-  const token = parseCookies(req.headers.get('cookie'))[SESSION_COOKIE]
+export async function getSessionUserByToken(token: string | undefined | null): Promise<SessionUser | null> {
   if (!token || token.length < 20) return null
   const tokenHash = sha256(token)
   const row = await queryOne<SessionUser & { expires_at: string }>(
@@ -84,6 +83,11 @@ export async function getSessionUser(req: Request): Promise<SessionUser | null> 
   const { expires_at: _exp, ...user } = row
   void _exp
   return user
+}
+
+export async function getSessionUser(req: Request): Promise<SessionUser | null> {
+  const token = parseCookies(req.headers.get('cookie'))[SESSION_COOKIE]
+  return getSessionUserByToken(token)
 }
 
 export async function destroySession(req: Request): Promise<void> {

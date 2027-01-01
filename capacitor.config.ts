@@ -11,7 +11,8 @@ const config: CapacitorConfig = {
   webDir: 'public',
   backgroundColor: '#060809',
   server: {
-    url: 'https://nutrix-osi7.onrender.com',
+    // /start decide no servidor: sessão válida → dashboard direto (sem carregar a landing inteira).
+    url: 'https://nutrix-osi7.onrender.com/start',
     androidScheme: 'https',
     cleartext: false,
     allowNavigation: ['nutrix-osi7.onrender.com', '*.onrender.com', 'accounts.google.com', 'github.com'],
@@ -22,8 +23,8 @@ const config: CapacitorConfig = {
   },
   plugins: {
     SplashScreen: {
-      // Mantém o splash nativo durante o cold start do servidor; o app chama SplashScreen.hide() ao montar
-      // e o auto-hide em 30s é apenas uma proteção caso a página não carregue.
+      // O splash nativo aparece na hora; o app chama SplashScreen.hide() assim que monta.
+      // O auto-hide em 30s é só proteção caso a página não carregue.
       launchShowDuration: 30000,
       launchAutoHide: true,
       backgroundColor: '#060809',

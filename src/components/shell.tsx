@@ -85,11 +85,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     try {
       const res = await apiFetch('/api/auth/me')
       if (!res.authenticated) {
+        try { window.localStorage.removeItem('nutrix_session_cache_v1') } catch {}
         router.replace('/')
         return
       }
-      setState({ user: res.user, profile: res.profile, currentGoal: res.currentGoal })
-    } catch {
+      const nextState = { user: res.user, profile: res.profile, currentGoal: res.currentGoal }
+      try {
+        window.localStorage.setItem('nutrix_session_cache_v1', JSON.stringify({ ...nextState, cachedAt: Date.now() }))
+      } catch {}
+      setState(nextState)
+    } catch (err: any) {
+      // Sessão realmente inválida: volta para a landing.
+      if (err?.status === 401) {
+        try { window.localStorage.removeItem('nutrix_session_cache_v1') } catch {}
+        router.replace('/')
+        return
+      }
+      // Sem rede/Render hibernando: abre com a última sessão conhecida neste aparelho
+      // (o diário e a hidratação continuam funcionando pelo banco local-first).
+      try {
+        const raw = window.localStorage.getItem('nutrix_session_cache_v1')
+        const cached = raw ? JSON.parse(raw) : null
+        if (cached?.user) {
+          setState({ user: cached.user, profile: cached.profile, currentGoal: cached.currentGoal })
+          return
+        }
+      } catch {}
       router.replace('/')
     } finally {
       setLoading(false)
@@ -112,6 +133,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {})
+    try { window.localStorage.removeItem('nutrix_session_cache_v1') } catch {}
     try {
       const { getBrowserLocalDb } = await import('@/lib/local-db/browser')
       const db = await getBrowserLocalDb()

@@ -79,10 +79,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          NOTES="Aplicativo Android do NUTRIX (ícone e splash próprios, carrega o app publicado em https://nutrix-osi7.onrender.com com login e dados sincronizados no Turso). Baixe o arquivo nutrix.apk, permita a instalação de fontes desconhecidas e instale no Android 7.0+. Assinado com chave de release fixa: as próximas versões instalam por cima sem precisar desinstalar. Versão 1.4.0: calculadora nutricional para cadastrar produtos pelo rótulo (por 100 g, por porção ou pela embalagem, com conversão automática e cálculo de kcal pelos macros) e receitas por ingredientes (total, por 100 g e por porção ao vivo), além do catálogo ampliado para 697 alimentos com dados reais TACO/USDA (categorias do Catálogo Alimentar de Nutrição Esportiva: vegetais, frutas, peixes, frutos do mar, cortes, leguminosas, cereais, oleaginosas, laticínios, bebidas, molhos e suplementos)."
-          if ! gh release view v1.4.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create v1.4.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "NUTRIX 1.4.0 — app Android (APK)" --notes "$NOTES"
+          NOTES="Aplicativo Android do NUTRIX (ícone e splash próprios, carrega o app publicado em https://nutrix-osi7.onrender.com com login e dados sincronizados no Turso). Baixe o arquivo nutrix.apk, permita a instalação de fontes desconhecidas e instale no Android 7.0+. Assinado com chave de release fixa: as próximas versões instalam por cima sem precisar desinstalar. Versão 1.5.0: abertura rápida — entrada direta em /start (dashboard para quem já tem sessão, sem carregar a landing), shell PWA em cache para abrir mesmo com a Render hibernando, sessão local para modo offline e ping automático a cada 5 minutos para manter a Render acordada. Mantém o banco local-first do diário e da hidratação, a calculadora nutricional, o catálogo de 697 alimentos e o APK assinado com a mesma chave."
+          if ! gh release view v1.5.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create v1.5.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "NUTRIX 1.5.0 — app Android (APK)" --notes "$NOTES"
           else
-            gh release edit v1.4.0 --repo "$GITHUB_REPOSITORY" --notes "$NOTES"
+            gh release edit v1.5.0 --repo "$GITHUB_REPOSITORY" --notes "$NOTES"
           fi
-          gh release upload v1.4.0 nutrix.apk --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload v1.5.0 nutrix.apk --repo "$GITHUB_REPOSITORY" --clobber
